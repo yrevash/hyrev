@@ -1,0 +1,10 @@
+.research/
+data/
+.env
+.env.*
+__pycache__/
+*.pyc
+node_modules/
+.venv/
+target/
+.DS_Store
