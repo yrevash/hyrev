@@ -8,6 +8,8 @@ Turning noisy enterprise data into a queryable ontology in [HydraDB](https://git
 
 It routes you to the right document and states the rules that override everything else.
 
+**Research comes before building.** [`RESEARCH.md`](RESEARCH.md) holds the open questions and flags which parts of the plan are still unvalidated hypothesis.
+
 ## The approach
 
 HERB's questions are scoped set-retrieval and aggregation queries. The benchmark authors name **retrieval as the bottleneck** — a median of **52** supporting artifacts per question, where the best agentic RAG scores **32.96**. Vector search returns top-k and cannot rank its way to 52. A graph walks to the complete evidence set.

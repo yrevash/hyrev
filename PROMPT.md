@@ -16,17 +16,19 @@ If a task feels too big for one agent, it is scoped wrong — say so and stop, r
 
 ---
 
-## Step 1 — Always read these two, in order
+## Step 1 — Always read these three, in order
 
 1. **`plan/AGENT-BRIEF.md`** — engineering standards. Non-negotiable. Verify everything, no patch work, escalate when the spec is wrong.
-2. **`plan/README.md`** — the index and reading order.
+2. **`RESEARCH.md`** — the research agenda: the open questions, and **which parts of the plan are unvalidated hypothesis**. The plan is not settled; research comes first.
+3. **`plan/README.md`** — the index and reading order.
 
 ## Step 2 — Find your mode
 
 ### Mode A · Research
-You were given one of the five briefs in **`plan/06-RESEARCH-BRIEFS.md`**.
+Start from **`RESEARCH.md`** — it explains *why* each question matters and what decision it changes. Then take your brief from **`plan/06-RESEARCH-BRIEFS.md`**.
 
 - Read your brief there **verbatim** — A, B, C, D, or E.
+- Your job is to return a **recommendation**, not a survey. And to say plainly when the plan is wrong — that is the most valuable thing you can return.
 - Read **`plan/context/herb-data-analysis.md`** before recommending anything. It contains measured findings that overturn the obvious approach.
 - Write your output to the exact path named in your brief, under `plan/context/`.
 - Read real papers and real source code. Cite file paths and line numbers. Label inference as inference.
