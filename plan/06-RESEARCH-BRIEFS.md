@@ -2,7 +2,11 @@
 
 Five research tasks that must be completed before or alongside implementation. Each produces one file in `plan/context/`.
 
-**How to run these:** launch one agent per brief. Copy the brief verbatim as the prompt. **Do not run more than 4 concurrently** — they spawn sub-agents and will exhaust the session limit.
+**How to run these:** launch one agent per brief, copying the brief verbatim as the prompt.
+
+> ⚠️ **Hard cap: 5 concurrent agents, and sub-agents are forbidden.** Each agent does its own work — no delegating, no fanning out. A previous run launched 6 agents which each spawned 2–3 helpers, hit 15 concurrent, and the session was rate-limited to death with zero output. Put this line in every agent's prompt:
+>
+> `Do NOT spawn sub-agents. Do this work yourself.`
 
 Every brief requires the agent to read actual papers and actual source code, cite file paths and line numbers, and label inference as inference. A brief that returns a plausible-sounding summary with no citations has failed.
 
