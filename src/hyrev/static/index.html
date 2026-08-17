@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hyrev — enterprise ontology QA on HydraDB</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d;
+    --fg: #e6edf3; --dim: #8b949e; --accent: #58a6ff;
+    --ok: #3fb950; --warn: #d29922; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  header {
+    padding: 20px 28px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+  }
+  h1 { margin: 0; font-size: 19px; letter-spacing: -.2px; }
+  .tag { color: var(--dim); font-size: 13px; }
+  #stats { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px; }
+  .askbar { display: flex; gap: 10px; }
+  input[type=text] {
+    flex: 1; padding: 12px 14px; border-radius: 7px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: 15px;
+  }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  button {
+    padding: 12px 20px; border-radius: 7px; border: 1px solid var(--line);
+    background: var(--accent); color: #0d1117; font-weight: 600; cursor: pointer; font-size: 15px;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  .examples { margin: 12px 0 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .examples button {
+    background: var(--panel); color: var(--dim); font-weight: 400;
+    font-size: 12.5px; padding: 6px 11px; border-radius: 20px;
+  }
+  .examples button:hover { color: var(--fg); border-color: var(--accent); }
+  section { margin-top: 26px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--dim); margin: 0 0 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 16px; }
+  .verdict { display: flex; align-items: center; gap: 11px; font-size: 16px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .dot.ok { background: var(--ok); } .dot.abstain { background: var(--warn); }
+  .reason { color: var(--dim); font-weight: 400; font-size: 14px; margin-top: 7px; }
+  ol.steps { list-style: none; margin: 0; padding: 0; }
+  ol.steps li { padding: 13px 0; border-bottom: 1px solid var(--line); }
+  ol.steps li:last-child { border-bottom: 0; }
+  .stage { font-family: var(--mono); font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+  .detail { color: var(--dim); font-size: 13.5px; margin: 3px 0 7px; }
+  pre {
+    font-family: var(--mono); font-size: 12px; background: #0b0f14;
+    border: 1px solid var(--line); border-radius: 6px; padding: 11px;
+    overflow-x: auto; margin: 7px 0 0; color: #a5d6ff; white-space: pre-wrap; word-break: break-word;
+  }
+  .kv { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; max-height: 190px; overflow-y: auto; }
+  .chip { font-family: var(--mono); font-size: 11.5px; background: #0b0f14; border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; color: var(--dim); }
+  .muted { color: var(--dim); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>hyrev</h1>
+  <span class="tag">enterprise ontology QA · retrieval runs inside HydraDB</span>
+  <span id="stats">loading…</span>
+</header>
+
+<main>
+  <div class="askbar">
+    <input id="q" type="text" placeholder="Ask a question about a product…"
+           value="Find employee IDs of QA specialists who worked on the previous release of TrendForce?">
+    <button id="go">Ask</button>
+  </div>
+  <div class="examples" id="examples"></div>
+
+  <section id="out" hidden>
+    <h2>Answer</h2>
+    <div class="card">
+      <div class="verdict"><span class="dot" id="dot"></span><span id="verdict"></span></div>
+      <div class="reason" id="reason"></div>
+    </div>
+
+    <h2 style="margin-top:24px">Trace — how the graph got there</h2>
+    <div class="card"><ol class="steps" id="steps"></ol></div>
+
+    <h2 style="margin-top:24px">Evidence <span id="evcount" class="kv"></span></h2>
+    <div class="card"><div class="chips" id="evidence"></div></div>
+  </section>
+</main>
+
+<script>
+const EXAMPLES = [
+  "Find employee IDs of QA specialists who worked on the previous release of TrendForce?",
+  "What are the demo URLs shared by team members for AnomalyForce's competitor products?",
+  "What are the demo URLs shared by team members for TrendForce's competitor products?",
+  "Find the name of company that has the maximum number of resolved bugs in PitchForce",
+];
+
+const $ = id => document.getElementById(id);
+
+EXAMPLES.forEach(t => {
+  const b = document.createElement('button');
+  b.textContent = t.length > 62 ? t.slice(0, 62) + '…' : t;
+  b.title = t;
+  b.onclick = () => { $('q').value = t; ask(); };
+  $('examples').appendChild(b);
+});
+
+fetch('/ontology/stats').then(r => r.json()).then(s => {
+  $('stats').textContent = Object.entries(s)
+    .map(([k, v]) => `${k} ${v.toLocaleString()}`).join('  ·  ');
+}).catch(() => { $('stats').textContent = 'graph unavailable'; });
+
+async function ask() {
+  const question = $('q').value.trim();
+  if (!question) return;
+  $('go').disabled = true;
+  $('go').textContent = 'Walking…';
+  try {
+    const r = await fetch('/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    render(await r.json());
+  } catch (e) {
+    $('out').hidden = false;
+    $('verdict').textContent = 'Request failed';
+    $('reason').textContent = e.message;
+  } finally {
+    $('go').disabled = false;
+    $('go').textContent = 'Ask';
+  }
+}
+$('go').onclick = ask;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
+
+function render(d) {
+  $('out').hidden = false;
+  const abstained = d.abstained;
+  $('dot').className = 'dot ' + (abstained ? 'abstain' : 'ok');
+  $('verdict').textContent = abstained
+    ? 'Abstained — the answer is not in the data'
+    : `Answered from ${d.evidence_total} evidence artifacts`;
+  $('reason').textContent = abstained
+    ? (d.reason || '') + '  ·  structural: no path to evidence, not a confidence threshold'
+    : `${Math.round(d.ms)} ms end to end`;
+
+  $('steps').innerHTML = '';
+  (d.steps || []).forEach(s => {
+    const li = document.createElement('li');
+    li.innerHTML = `<div class="stage">${s.stage}</div>
+                    <div class="detail">${s.detail || ''}</div>`;
+    if (s.cypher) {
+      const pre = document.createElement('pre');
+      pre.textContent = s.cypher;
+      li.appendChild(pre);
+    }
+    if (s.result && Object.keys(s.result).length) {
+      const kv = document.createElement('div');
+      kv.className = 'kv';
+      kv.textContent = JSON.stringify(s.result);
+      li.appendChild(kv);
+    }
+    $('steps').appendChild(li);
+  });
+
+  $('evcount').textContent = d.evidence_total
+    ? `— showing ${Math.min(d.evidence.length, 200)} of ${d.evidence_total}` : '';
+  $('evidence').innerHTML = '';
+  if (!d.evidence || !d.evidence.length) {
+    $('evidence').innerHTML = '<span class="muted">Empty traversal. This is the abstention proof — '
+      + 'a top-k system would return its best guesses here instead.</span>';
+  } else {
+    d.evidence.forEach(e => {
+      const s = document.createElement('span');
+      s.className = 'chip';
+      s.textContent = e;
+      $('evidence').appendChild(s);
+    });
+  }
+}
+</script>
+</body>
+</html>

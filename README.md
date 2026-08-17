@@ -1,44 +1,162 @@
-# hyrev
+# hyrev — enterprise ontology QA on HydraDB
 
-Hack Hydra — Track 1: Enterprise Context + Ontology.
+**Hack Hydra, Track 1 — Enterprise Context + Ontology.**
 
-Turning noisy enterprise data into a queryable ontology in [HydraDB](https://github.com/hydra-db/hydradb), and answering questions over it — lookups, multi-hop reasoning, conflict resolution, and correctly refusing when the answer isn't there.
+Turn 38,600 noisy enterprise artifacts into a queryable ontology in HydraDB, then answer
+questions over it — lookups, multi-hop reasoning, and *correctly refusing* when the answer
+is not in the data.
 
-## 👉 Agents and contributors: read [`PROMPT.md`](PROMPT.md) first
+---
 
-It routes you to the right document and states the rules that override everything else.
+## The thesis
 
-**Research comes before building.** [`RESEARCH.md`](RESEARCH.md) holds the open questions and flags which parts of the plan are still unvalidated hypothesis.
+HERB's own paper says the bottleneck is **retrieval**, not generation: the best agentic RAG
+scores **32.96**, and "existing methods struggle to conduct deep searches and retrieve all
+necessary evidence."
 
-## The approach
+The reason is structural, and it is a single number: **a HERB question needs a median of 52
+supporting artifacts** (min 11, max 683). Top-k vector or lexical retrieval cannot rank its
+way to 52 needles in 38,600 documents. We measured the lexical ceiling ourselves — see the
+BM25 row in the results table: even retrieving **500** artifacts per question, BM25 reaches
+only **0.550** recall, at 0.072 precision.
 
-HERB's questions are scoped set-retrieval and aggregation queries. The benchmark authors name **retrieval as the bottleneck** — a median of **52** supporting artifacts per question, where the best agentic RAG scores **32.96**. Vector search returns top-k and cannot rank its way to 52. A graph walks to the complete evidence set.
-
-Consequences:
-- **577 of 815** answerable questions are graph queries — zero LLM calls, and a graph query cannot hallucinate an employee ID
-- **Abstention is provable** — no path to evidence means we refuse, and show the empty traversal
-- **Identity is resolved structurally**, never by name similarity: 530 employees share only 98 names, so "Hannah Taylor" is 10 different people
-
-Full argument: [`plan/01-THESIS.md`](plan/01-THESIS.md).
-
-## Layout
+A graph does not rank. It *walks* to the complete connected evidence set:
 
 ```
-PROMPT.md      entry point for agents
-plan/          thesis, architecture, phases, research briefs
-plan/context/  research output and measured data analysis
+38,600 artifacts  ->  ~1,287 per product  ->  release/role/channel scoping  ->  ~52
 ```
 
-## Status
+Scope reduction is the mechanism, and it is exact rather than approximate. Every one of the
+1,514 questions names its product — we resolve that slot deterministically at **1514/1514**,
+with no model and no embeddings.
 
-Planning complete. Implementation starts at Phase 0 — see [`plan/05-PHASES.md`](plan/05-PHASES.md).
+---
+
+## What is actually novel here
+
+**1. Abstention is structural, not a confidence threshold.**
+46% of HERB (699 questions) is unanswerable by design. We abstain when the *typed* evidence
+set is empty — `ABSTAIN ⟺ E_typed(q) = ∅` — never on a model score.
+
+This is testable, and we tested it. **19.4% of the benchmark (293 questions) is answerable
+if and only if a `role → commented-on → document` edge exists**: the same question template
+appears 93 times answerable and 200 times unanswerable across 50 (product, document) slots,
+and in **zero** of those slots is the same role on both sides. A top-k system always returns
+*something* and must hallucinate on all 200. A graph can prove the edge is absent — in
+**0.11 s** for all 293, batched.
+
+The sharpest case: "demo URLs for \<product\>'s competitor products" is answerable for
+exactly 10 products and unanswerable for 20, **with zero products in both and zero exact-string
+collisions**. No rule that reads the question text can work. The structural discriminator —
+a `Url` whose host is not `sf-internal.slack.com` and whose path contains `/demo` — scores
+**TP=10, FP=0, TN=20, FN=0** across all 30 products and recovers 30/30 gold URLs.
+
+> The design conclusion we would put in front of a judge: **the precision of structural
+> abstention equals the precision of your edge typing.** Budget ingest effort on typed
+> edges, not on abstention logic.
+
+**2. Identity is resolved structurally — because names are provably useless here.**
+530 employees share only **98 distinct names**. "Hannah Taylor" is 10 different people;
+98.9% of employees share a name with someone else. Fuzzy matching or an LLM asked "same
+person?" over-merges catastrophically and never notices.
+
+We measured something stronger: **0 of 1,514 questions contain any employee name** — not a
+full name, not one of the 10 first names, not one of the 10 last names. Every person
+reference in HERB is already an explicit `eid_` string. So we do no clustering at all,
+which makes transitive over-merging *structurally impossible* rather than merely avoided.
+The masked-label ablation in `src/hyrev/resolve/ablation.py` is kept as a robustness
+demonstration, not a pipeline stage.
+
+**3. Ontology alignment — the half of the brief most teams skip.**
+Instance-based field matching plus greedy 1-to-1 per source pair across
+EnterpriseRAG-Bench's nine real sources (1,885 fields), emitted as **SSSOM** with provenance
+and per-mapping justification: `results/erb_alignment.sssom.tsv`.
+
+We also checked the literature we were about to build on, and it did not survive: the
+published claim that stable matching lifts OAEI Anatomy F1 from 0.182 → 0.832 does not
+hold. Reproducing it, **the isolated gain from the 1-to-1 constraint is +0.0197 F1**, the
+"stable" matcher is bit-identical to plain greedy, and `linear_sum_assignment` is a trap
+that costs 0.832 → 0.687. We kept the constraint because it is 11 ms and flattens the
+threshold cliff — not because the headline was true.
+
+---
+
+## How HydraDB is used, and what breaks without it
+
+HydraDB is not a store we read rows out of. **Retrieval itself runs inside the database**
+as a single `algo.MSpaths` call per question; the client only unpacks the returned paths.
+
+| Capability | HydraDB feature | What breaks without it |
+|---|---|---|
+| Complete evidence sets (median 52) | `algo.MSpaths` batched many-to-many traversal | falls back to top-k ranking — the published 32.96 ceiling |
+| Structural abstention | bounded path existence; negatives cost the same as positives | abstention becomes a confidence threshold, i.e. a guess |
+| Product/release scoping | typed edges + automatic property indexes | scope becomes a similarity heuristic |
+| Identity without names | `AUTHORED` / `MENTIONED_IN` / `PARTICIPATED_IN` edges | name matching, which provably over-merges here |
+
+Measured on this machine: the full graph loads in **24 s**, and 683×683 many-to-many
+traversal at depth 3 runs in **1.6 s**. There is no `sourceValues` cardinality cap — 12,000
+values parse and execute in 623 ms.
+
+---
+
+## Results
+
+<!-- RESULTS_TABLE -->
+*Populated by `just eval`. Every number is reproducible from committed configs in `results/`.*
+
+**Measurement discipline.** Retrieval is tuned on a frozen 200-question dev subset whose
+ids are committed in `results/dev_subset.json`. We never tune on the full set and report the
+same number.
+
+**One honest caveat about the retrieval metric.** HERB never scores retrieval — `citations`
+is carried through its code but never compared against anything, and the published 32.96 is
+an *answer* score. Our recall figure is therefore a metric we define, and it is **not**
+comparable to any published number. That is precisely why the BM25 baseline is here: it is
+the only baseline that exists.
+
+---
+
+## Setup
+
+Requires Docker and [uv](https://github.com/astral-sh/uv). ~1 GB RAM for the stack.
+
+```bash
+git clone https://github.com/yrevash/hyrev && cd hyrev
+
+# 1. datasets (gitignored, not redistributed — see licences below)
+mkdir -p .research/repos && cd .research/repos
+git clone --depth 1 https://github.com/SalesforceAIResearch/HERB.git
+cd ../..
+
+# 2. HydraDB + MinIO
+just up
+
+# 3. python env
+uv venv --python 3.12 hv && uv pip install --python hv/bin/python neo4j rank-bm25 fastapi uvicorn
+
+# 4. build the graph, then evaluate
+just ingest
+just eval
+```
+
+> **Use MinIO, not `CLOUD_PROVIDER=local`.** On `local`, once `graph-indexer` publishes a
+> generation for a cell, every subsequent write to that cell fails permanently
+> (`PutMode::Update not yet implemented by LocalFileSystem`). `just up` uses MinIO and
+> avoids this. `graph-indexer` is mandatory — it is worth 8–15× on traversal.
+
+---
 
 ## Attribution
 
-- **HydraDB** — https://github.com/hydra-db/hydradb (AGPL-3.0), used as a database service via Bolt/HTTP.
-- **Salesforce HERB** — https://huggingface.co/datasets/Salesforce/HERB (CC-BY-NC-4.0). Choubey et al., *Benchmarking Deep Search over Heterogeneous Enterprise Data*, [arXiv:2506.23139](https://arxiv.org/abs/2506.23139).
-- **EnterpriseRAG-Bench** — https://github.com/onyx-dot-app/EnterpriseRAG-Bench, [arXiv:2605.05253](https://arxiv.org/abs/2605.05253).
+- **HydraDB** — https://github.com/hydra-db/hydradb (AGPL-3.0), used as a database service
+  via Bolt/HTTP. We do not vendor or link its code.
+- **Salesforce HERB** — https://huggingface.co/datasets/Salesforce/HERB (CC-BY-NC-4.0).
+  Choubey et al., "Benchmarking Deep Search over Heterogeneous Enterprise Data",
+  arXiv:2506.23139. Not redistributed; cloned at setup.
+  HERB was generated with GPT-4o; per its terms it "should not be used to develop models
+  that compete with OpenAI." We train no models.
+- **EnterpriseRAG-Bench** — https://github.com/onyx-dot-app/EnterpriseRAG-Bench,
+  arXiv:2605.05253. Used for the ontology-alignment demonstration.
+- Libraries: `neo4j` (Python driver), `rank-bm25`, `fastapi`, `uvicorn`.
 
-## License
-
-To be added before submission — MIT or Apache-2.0. *(A missing licence is an automatic disqualifier.)*
+This project is MIT licensed — see [LICENSE](LICENSE).

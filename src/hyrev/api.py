@@ -1,0 +1,97 @@
+"""FastAPI surface: ask a question, watch the graph answer it.
+
+The trace is a product feature, not a log. Every response carries the real Cypher
+that ran, the scope slots that were resolved, and the evidence ids — including when
+we abstain, because an abstention with a visible empty traversal is the most
+convincing thing this system does.
+"""
+from __future__ import annotations
+
+import os
+import time
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+
+from hyrev import db
+from hyrev.query import traverse
+from hyrev.query.scope import Gazetteer
+
+app = FastAPI(title="hyrev", description="Enterprise ontology QA on HydraDB")
+_gaz: Gazetteer | None = None
+
+STATIC = os.path.join(os.path.dirname(__file__), "static")
+
+
+def gaz() -> Gazetteer:
+    global _gaz
+    if _gaz is None:
+        _gaz = Gazetteer()
+    return _gaz
+
+
+class Ask(BaseModel):
+    question: str
+
+
+@app.get("/health")
+def health():
+    return {"hydradb_ready": db.readyz(),
+            "artifacts": db.scalar("MATCH (n:Artifact) RETURN count(*) AS c")}
+
+
+@app.get("/")
+def index():
+    path = os.path.join(STATIC, "index.html")
+    if os.path.exists(path):
+        return FileResponse(path)
+    return JSONResponse({"error": "UI not built"}, status_code=404)
+
+
+@app.post("/ask")
+def ask(body: Ask):
+    t0 = time.time()
+    steps = []
+
+    scope = gaz().resolve(body.question)
+    steps.append({"stage": "scope",
+                  "detail": "gazetteer match over closed vocabularies — no model",
+                  "result": scope.as_dict()})
+
+    if not scope.product:
+        return {"question": body.question, "abstained": True,
+                "reason": "no product in scope — question names no known product",
+                "steps": steps, "evidence": [], "ms": (time.time() - t0) * 1000}
+
+    r = traverse.product_scope(scope.product)
+    steps.append({"stage": "traverse",
+                  "detail": f"algo.MSpaths from Product '{scope.product}'",
+                  "cypher": r.cypher,
+                  "result": {"artifacts": len(r.artifacts), "ms": round(r.ms)}})
+
+    evidence = sorted(r.artifacts)
+
+    # Structural abstention: empty typed evidence, never a confidence threshold.
+    if not evidence:
+        steps.append({"stage": "abstain",
+                      "detail": "typed evidence set is empty — no path to evidence",
+                      "result": {}})
+        return {"question": body.question, "abstained": True,
+                "reason": f"no typed path from {scope.product} to any artifact",
+                "steps": steps, "evidence": [], "ms": (time.time() - t0) * 1000}
+
+    return {"question": body.question, "abstained": False,
+            "scope": scope.as_dict(),
+            "evidence": evidence[:200],
+            "evidence_total": len(evidence),
+            "steps": steps,
+            "ms": (time.time() - t0) * 1000}
+
+
+@app.get("/ontology/stats")
+def stats():
+    out = {}
+    for label in ["Person", "Product", "Artifact", "Channel", "Release", "Customer", "Role"]:
+        out[label] = db.scalar(f"MATCH (n:{label}) RETURN count(*) AS c")
+    return out
