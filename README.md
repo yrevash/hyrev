@@ -23,16 +23,16 @@ only **0.550** recall, at 0.072 precision.
 A graph does not rank. It *walks* to the complete connected evidence set:
 
 ```
-38,600 artifacts  ->  ~1,250 per product  ->  [not yet achieved]  ->  ~52
-      measured, exact              recall 0.970          the honest gap
+38,600 artifacts  ->  ~1,300 per product  ->  [not yet achieved]  ->  ~52
+      measured, exact              recall 1.000          the honest gap
 ```
 
 Scope reduction is the mechanism, and the first stage is exact rather than approximate:
 every one of the 1,514 questions names its product, and we resolve that slot
 deterministically at **1514/1514**, with no model and no embeddings.
 
-**The second stage is not done, and the results table says so.** We reach recall 0.970 at
-the product bound but precision 0.059, so we are returning the product, not the evidence
+**The second stage is not done, and the results table says so.** We reach perfect recall at
+the product bound but precision 0.058, so we are returning the product, not the evidence
 set. Two candidate narrowings were implemented and measured, and both made things worse —
 they are kept in `refine.py`, disabled, with the numbers. That is the single biggest known
 weakness in this submission, and it is where the next day of work belongs.
@@ -116,38 +116,38 @@ values parse and execute in 623 ms.
 | BM25 lexical, k=50 | 0.167 | 0.166 | 0.167 | 50 |
 | BM25 lexical, k=100 | 0.239 | 0.126 | 0.165 | 100 |
 | BM25 lexical, k=500 | 0.550 | 0.072 | 0.128 | 500 |
-| **graph traversal** | **0.970** | 0.059 | 0.110 | 1254 |
+| **graph traversal** | **1.000** | 0.058 | 0.110 | 1298 |
 
-Gold evidence averages **73.3** artifacts per question. Traversal p50 **278 ms**. **Gate (recall ≥ 0.85 and above BM25): PASS.**
+Gold evidence averages **73.3** artifacts per question. Traversal p50 **412 ms**. **Gate (recall ≥ 0.85 and above BM25): PASS.**
 
 Per question type:
 
 | type | n | recall | precision |
 |---|---|---|---|
-| company | 32 | 0.964 | 0.108 |
-| content | 58 | 0.962 | 0.029 |
-| person | 64 | 0.969 | 0.077 |
-| pr | 41 | 0.987 | 0.031 |
-| url | 5 | 0.961 | 0.078 |
+| company | 32 | 1.000 | 0.104 |
+| content | 58 | 1.000 | 0.030 |
+| person | 64 | 1.000 | 0.078 |
+| pr | 41 | 1.000 | 0.031 |
+| url | 5 | 1.000 | 0.072 |
 
-> **Read precision honestly.** Recall of 0.97 comes with precision of 0.06 because
-> retrieval currently stops at the *product* reduction — 38,600 → ~1,250 — and does
+> **Read precision honestly.** Recall of 1.000 comes with precision of 0.058 because
+> retrieval currently stops at the *product* reduction — 38,600 → ~1,300 — and does
 > not achieve the second reduction to ~52. We tried two narrowings and both were
 > measurably worse, so neither ships: filtering to the artifact kind the question
 > names takes `pr` recall from 1.000 to 0.081 (the question's noun is the *answer*
 > type, not the *evidence* type — `pr` questions cite 5,247 Slack messages against
 > 419 PRs), and a release date-window filter moved precision 0.059 → 0.060 while
-> taking recall to 0.821. Both remain in `refine.py`, measured and disabled.
+> taking recall to 0.821 on the same subset. Both remain in `refine.py`, measured and disabled.
 
 ### Answers — set-typed families, zero LLM calls, $0
 
 | type | n | end-to-end F1 | oracle F1 (gold citations) | retrieval cost |
 |---|---|---|---|---|
-| company | 32 | 0.553 | 0.664 | +0.111 |
-| person | 64 | 0.297 | 0.521 | +0.225 |
-| pr | 41 | 0.097 | 0.932 | +0.835 |
+| company | 32 | 0.579 | 0.664 | +0.085 |
+| person | 64 | 0.298 | 0.521 | +0.223 |
+| pr | 41 | 0.102 | 0.932 | +0.830 |
 | url | 5 | 0.437 | 1.000 | +0.563 |
-| **all** | **142** | **0.302** | 0.689 | — |
+| **all** | **142** | **0.310** | 0.689 | — |
 
 `llm_calls = 0`, spend **$0.00**. The oracle column is the
 same projection given gold citations, so the gap is exactly what retrieval costs.

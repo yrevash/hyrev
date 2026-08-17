@@ -190,10 +190,10 @@ def run(base: str = actors.BASE) -> None:
           f"({100.0 * shared / len(employees):.1f}%)")
     print(f"  meetings containing the SAME NAME twice    {dup_meetings}/{meetings} "
           f"({100.0 * dup_meetings / meetings:.1f}%), {dup_slots} such slots")
-    print(f"  attendee names absent from employee.json   "
-          f"{sum(1 for s in [stages['lexical']] for _ in []) or stages['lexical'].zero}")
+    print(f"  attendee name slots matching no employee   {stages['lexical'].zero}")
+    print(f"  name slots stage 1 emptied (team excluded)  {stages['structural'].zero}")
     print(f"  true participants NOT on the product team  {off_team} "
-          f"(caps stage 1's recall)")
+          f"(this is what would cap stage 1's recall)")
     print()
     print(f"  attendee block positionally aligned with `participants`: {aligned}/{meetings}")
     print("  -> stage 2 is exact and free, which is precisely why this is a DEMONSTRATION")

@@ -107,8 +107,12 @@ def main() -> None:
         print(f"  {row[0]['value']:46s} {row[1]['value'][:10]}  gen={row[2]['value']:6s} "
               f"<- superseded by {sup}")
 
-    print("\nchain-length distribution matches the corpus: 20 two-release products have")
-    print("3 generations of each doc, 10 one-release products have 3 drafts of each.")
+    shapes = collections.Counter()
+    for (prod, _), v in ch.items():
+        shapes[(prod, len(v))] += 1
+    per_product = collections.Counter(n for (_, n), c in shapes.items() for _ in range(c // 5))
+    print(f"\nchain length is a property of the product, not the doc type: "
+          f"{dict(sorted(per_product.items()))} (length -> products, x5 doc types each)")
     print("ALL SUPERSEDES CHECKS PASSED")
 
 

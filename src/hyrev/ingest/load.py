@@ -59,12 +59,25 @@ def stream(cypher: str, params: dict | None = None, timeout: int = 300):
     return rows
 
 
-# Delete Artifact first. It is the endpoint of ~134,000 of the 134,650 edges, so once
-# artifacts are gone every other node is nearly edge-free and its DETACH DELETE is cheap.
-# Deleting Person first instead put ~100 edges on every row and blew the 120 s server
-# deadline part-way through a chunk, which leaves the graph half-wiped.
 DELETE_ORDER = ["Artifact", "Channel", "Release", "Role", "Product", "Customer", "Person"]
 DELETE_CHUNK = 256
+
+# `DETACH DELETE` on a loaded HERB graph runs at 3.4 nodes/s [measured: 256 artifacts in
+# 75.3 s at 134,650 edges]. Wiping 39,642 nodes that way is ~3 hours, and because a chunk
+# that overruns the 120 s server deadline dies half-applied, an interrupted wipe leaves
+# the graph silently incomplete. Above this many nodes, recreating the store is the only
+# sane reset — 30 s, and it cannot half-finish. See RESET_RECIPE.
+DELETE_CEILING = 2_000
+
+RESET_RECIPE = """\
+  docker rm -f hydradb
+  rm -rf .hydra/hydradb-data/cache .hydra/hydradb-data/icache
+  mkdir -p .hydra/hydradb-data/cache .hydra/hydradb-data/icache
+  docker run --rm --network hydranet --entrypoint sh quay.io/minio/mc:latest -c \\
+    "mc alias set m http://minio:9000 minioadmin minioadmin && \\
+     mc rb --force m/hydradb && mc mb -p m/hydradb"
+  # then re-run the `docker run ... --name hydradb` block from
+  # plan/context/hydradb-capabilities.md §7.2, and load with no --reset flag."""
 
 
 def reset() -> int:
@@ -73,7 +86,19 @@ def reset() -> int:
     Necessary because `CREATE` on an edge that already exists makes a *parallel*
     relationship rather than a no-op, and each parallel relationship counts again as
     path evidence (§8.9). Re-loading without a reset would silently double every score.
+
+    Only viable on a small graph — see `DELETE_CEILING`.
     """
+    counts = {label: db.scalar(f"MATCH (n:{label}) RETURN count(*)") or 0
+              for label in DELETE_ORDER}
+    total = sum(counts.values())
+    if total > DELETE_CEILING:
+        raise SystemExit(
+            f"refusing to DETACH DELETE {total} nodes: measured 3.4 nodes/s on a loaded "
+            f"graph, so this is ~{total / 3.4 / 60:.0f} minutes and dies half-applied if a "
+            f"chunk overruns the 120 s deadline. Recreate the store instead:\n"
+            f"{RESET_RECIPE}")
+
     deleted = 0
     for label in DELETE_ORDER + ["Node"]:
         ids = [r[0] for r in stream(f"MATCH (n:{label}) RETURN n.id AS i")]

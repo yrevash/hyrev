@@ -75,9 +75,11 @@ def _prop(node: dict, *names):
 def _unpack(rows) -> tuple[set[str], set[str]]:
     """Pull artifact ids and person eids off the returned path objects.
 
-    Artifacts join on `herb_id` — the bare HERB artifact id, which is what the
-    `citations` ground truth uses. `key` is namespaced as product/kind/id for
-    uniqueness and will NOT match citations; reading it silently scores recall 0.0.
+    Artifacts join on `key` — the bare HERB artifact id, which is what the
+    `citations` ground truth quotes. Do NOT join on `ukey`: that is the namespaced
+    product/kind/id used for node identity and it will not match citations, scoring
+    recall 0.0 silently. `key` is deliberately NOT unique — HERB reuses 60 artifact
+    ids across products — which is exactly why `ukey` exists for identity.
     """
     arts, people = set(), set()
     for r in rows:
@@ -86,7 +88,7 @@ def _unpack(rows) -> tuple[set[str], set[str]]:
         for n in nodes:
             labels = n.get("labels", [])
             if "Artifact" in labels:
-                k = _prop(n, "herb_id", "key")
+                k = _prop(n, "key", "herb_id")
                 if k is not None:
                     arts.add(str(k))
             elif "Person" in labels:
