@@ -30,7 +30,7 @@ from collections import defaultdict
 from hyrev.eval.answers import f1_score_sets
 from hyrev.eval.questions import dev_subset
 from hyrev.query import traverse
-from hyrev.query.answer import (AGGREGATE_Q, ProductIndex, answer_company,
+from hyrev.query.answer import (ProductIndex, wants_argmax, answer_company,
                                 answer_person, answer_pr, answer_url,
                                 load_customers, load_employees)
 from hyrev.query.conversations import Conversations, content_words
@@ -38,6 +38,8 @@ from hyrev.query.scope import Gazetteer
 
 HERB = os.environ.get("HERB_DIR", ".research/repos/HERB")
 PR_TOP_N = 10          # broad optimum: 6..14 all land within 0.003 of each other
+PERSON_TOP_N = 8       # marginal (0.271 -> 0.275); kept because it is the measured
+                       # optimum, but it is within noise and should not be oversold
 
 
 def main():
@@ -75,8 +77,19 @@ def main():
             nums = convs.top_prs(ranked, PR_TOP_N)
             got = sorted({bynum[x]["link"] for x in nums if x in bynum})
         elif q.qtype == "person":
-            got = answer_person(scope.product, evidence, scope.roles, employees,
-                                aggregate=bool(AGGREGATE_Q.search(q.question)))
+            # Narrowing helps person only in combination with the stricter
+            # singular-argmax rule; with the looser rule it hurt, because a wide
+            # argmax was silently compensating for wide retrieval.
+            convs = Conversations.get(scope.product)
+            qdocs = {i for i, x in idx.docs.items()
+                     if x["type"].lower() in q.question.lower()}
+            ranked = convs.score(content_words(q.question), set(scope.roles),
+                                 qdocs, employees)
+            non_slack = set(idx.docs) | set(idx.transcripts) | set(idx.chats) | \
+                set(idx.urls) | set(idx.prs)
+            ev = convs.top_ids(ranked, PERSON_TOP_N) | non_slack
+            got = answer_person(scope.product, ev, scope.roles, employees,
+                                aggregate=wants_argmax(q.question))
         elif q.qtype == "url":
             got = answer_url(scope.product, evidence,
                              external_only=bool(re.search(r"competitor", q.question, re.I)))

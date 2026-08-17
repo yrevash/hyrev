@@ -36,8 +36,8 @@ deterministically at **1514/1514**, with no model and no embeddings.
 Retrieval keeps perfect recall at the product bound (precision 0.058). Narrowing to
 conversations — the real unit of evidence, measured — helps `pr` and hurts `person` and
 `company`, so it is applied per question type. Honest remaining weakness: `person` sits at
-0.298 against an oracle of 0.521, so roughly half the loss on that family is still
-retrieval breadth rather than answer logic.
+0.303 against an oracle of 0.548 and `pr` at 0.240 against 0.932, so most of the
+remaining loss is still retrieval breadth rather than answer logic.
 
 ---
 
@@ -144,7 +144,7 @@ Per question type:
 > `pr` is the only family whose answer is named by an explicit in-conversation reference
 > (`PR#7`, `/pull/24`); the others are answered by who spoke across the whole product. So
 > we **route by question type** rather than pick one global depth, which is worth
-> +0.044 end-to-end (0.306 → 0.350).
+> **+0.046 end-to-end (0.306 → 0.352)**.
 >
 > Two narrowings measured and rejected, kept in `refine.py` with their numbers so nobody
 > re-derives them: filtering to the artifact kind the question names takes `pr` recall
@@ -157,10 +157,10 @@ Per question type:
 | type | n | end-to-end F1 | oracle F1 (gold citations) | retrieval cost |
 |---|---|---|---|---|
 | company | 32 | 0.579 | 0.664 | +0.085 |
-| person | 64 | 0.298 | 0.521 | +0.223 |
+| person | 64 | 0.303 | 0.548 | +0.245 |
 | pr | 41 | 0.240 | 0.932 | +0.692 |
 | url | 5 | 0.437 | 1.000 | +0.563 |
-| **all** | **142** | **0.350** | 0.689 | — |
+| **all** | **142** | **0.352** | 0.701 | — |
 
 `llm_calls = 0`, spend **$0.00**. The oracle column is the
 same projection given gold citations, so the gap is exactly what retrieval costs.

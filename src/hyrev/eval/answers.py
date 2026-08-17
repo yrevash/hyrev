@@ -62,9 +62,9 @@ def main(oracle: bool = True):
             scope = gaz.resolve(q["question"])
 
             if qtype == "person":
-                from hyrev.query.answer import AGGREGATE_Q
+                from hyrev.query.answer import wants_argmax
                 got = answer_person(product, evidence, scope.roles, employees,
-                                    aggregate=bool(AGGREGATE_Q.search(q["question"])))
+                                    aggregate=wants_argmax(q["question"]))
             elif qtype == "url":
                 external = bool(re.search(r"competitor", q["question"], re.I))
                 got = answer_url(product, evidence, external_only=external)

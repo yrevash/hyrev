@@ -82,6 +82,17 @@ class ProductIndex:
 
 AGGREGATE_Q = re.compile(r"\b(highest|maximum|most|max|greatest|largest)\b", re.I)
 
+# Aggregation words alone are not enough to switch to argmax. "the employee ID of
+# engineer with the highest ..." wants ONE person (gold ~1.4), but "the employee
+# IDs of engineers who dismissed maximum ..." wants several (gold ~3.3) — the same
+# superlative, opposite arity. The discriminator is the SINGULAR phrasing, and
+# reading it wrong costs a lot: argmax on a plural question returns 1 of 3 needed.
+SINGULAR_Q = re.compile(r"\bemployee ID of\b|\bengineer with\b", re.I)
+
+
+def wants_argmax(question: str) -> bool:
+    return bool(AGGREGATE_Q.search(question)) and bool(SINGULAR_Q.search(question))
+
 
 def answer_person(product: str, evidence: set[str], roles: list[str] | None = None,
                   employees: dict | None = None, aggregate: bool = False) -> list[str]:
