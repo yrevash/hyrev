@@ -23,19 +23,21 @@ only **0.550** recall, at 0.072 precision.
 A graph does not rank. It *walks* to the complete connected evidence set:
 
 ```
-38,600 artifacts  ->  ~1,300 per product  ->  [not yet achieved]  ->  ~52
-      measured, exact              recall 1.000          the honest gap
+38,600 artifacts  ->  ~1,300 per product  ->  ~5 conversations  ->  ~52
+      measured, exact         recall 1.000, in-database     measured: median 5 of ~132,
+                                                            70.6% cited in full
 ```
 
 Scope reduction is the mechanism, and the first stage is exact rather than approximate:
 every one of the 1,514 questions names its product, and we resolve that slot
 deterministically at **1514/1514**, with no model and no embeddings.
 
-**The second stage is not done, and the results table says so.** We reach perfect recall at
-the product bound but precision 0.058, so we are returning the product, not the evidence
-set. Two candidate narrowings were implemented and measured, and both made things worse —
-they are kept in `refine.py`, disabled, with the numbers. That is the single biggest known
-weakness in this submission, and it is where the next day of work belongs.
+**The second stage happens at routing, not retrieval, and only where it earns its place.**
+Retrieval keeps perfect recall at the product bound (precision 0.058). Narrowing to
+conversations — the real unit of evidence, measured — helps `pr` and hurts `person` and
+`company`, so it is applied per question type. Honest remaining weakness: `person` sits at
+0.298 against an oracle of 0.521, so roughly half the loss on that family is still
+retrieval breadth rather than answer logic.
 
 ---
 
@@ -131,13 +133,24 @@ Per question type:
 | url | 5 | 1.000 | 0.072 |
 
 > **Read precision honestly.** Recall of 1.000 comes with precision of 0.058 because
-> retrieval currently stops at the *product* reduction — 38,600 → ~1,300 — and does
-> not achieve the second reduction to ~52. We tried two narrowings and both were
-> measurably worse, so neither ships: filtering to the artifact kind the question
-> names takes `pr` recall from 1.000 to 0.081 (the question's noun is the *answer*
-> type, not the *evidence* type — `pr` questions cite 5,247 Slack messages against
-> 419 PRs), and a release date-window filter moved precision 0.059 → 0.060 while
-> taking recall to 0.821 on the same subset. Both remain in `refine.py`, measured and disabled.
+> the *retrieval* stage stops at the product reduction — 38,600 → ~1,300. The second
+> reduction happens at the routing stage instead, and only where it measurably helps.
+>
+> We measured the shape of the gold set before narrowing again: a question cites a median
+> of **5 conversations out of ~132** per product, and **70.6% of touched conversations are
+> cited in full** (median purity 1.000). So the unit of evidence is the conversation, not
+> the message. Ranking conversations and keeping the top N takes `pr` from 0.100 to 0.250
+> end-to-end — but takes `person` from 0.271 to 0.224 and `company` from 0.589 to 0.516.
+> `pr` is the only family whose answer is named by an explicit in-conversation reference
+> (`PR#7`, `/pull/24`); the others are answered by who spoke across the whole product. So
+> we **route by question type** rather than pick one global depth, which is worth
+> +0.044 end-to-end (0.306 → 0.350).
+>
+> Two narrowings measured and rejected, kept in `refine.py` with their numbers so nobody
+> re-derives them: filtering to the artifact kind the question names takes `pr` recall
+> from 1.000 to 0.081 (the question's noun is the *answer* type, not the *evidence* type —
+> `pr` questions cite 5,247 Slack messages against 419 PRs), and a release date-window
+> filter moved precision 0.059 → 0.060 while taking recall to 0.821.
 
 ### Answers — set-typed families, zero LLM calls, $0
 
@@ -145,9 +158,9 @@ Per question type:
 |---|---|---|---|---|
 | company | 32 | 0.579 | 0.664 | +0.085 |
 | person | 64 | 0.298 | 0.521 | +0.223 |
-| pr | 41 | 0.102 | 0.932 | +0.830 |
+| pr | 41 | 0.240 | 0.932 | +0.692 |
 | url | 5 | 0.437 | 1.000 | +0.563 |
-| **all** | **142** | **0.310** | 0.689 | — |
+| **all** | **142** | **0.350** | 0.689 | — |
 
 `llm_calls = 0`, spend **$0.00**. The oracle column is the
 same projection given gold citations, so the gap is exactly what retrieval costs.
