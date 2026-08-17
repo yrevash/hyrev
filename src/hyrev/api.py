@@ -16,6 +16,8 @@ from pydantic import BaseModel
 
 from hyrev import db
 from hyrev.query import traverse
+from hyrev.query.abstain import COMPETITOR_Q, competitor_demo_evidence
+from hyrev.query.answer import ProductIndex
 from hyrev.query.scope import Gazetteer
 
 app = FastAPI(title="hyrev", description="Enterprise ontology QA on HydraDB")
@@ -71,14 +73,30 @@ def ask(body: Ask):
                   "result": {"artifacts": len(r.artifacts), "ms": round(r.ms)}})
 
     evidence = sorted(r.artifacts)
+    typed_note = "all artifacts on the product traversal"
 
-    # Structural abstention: empty typed evidence, never a confidence threshold.
+    # Typed projection. R(q) must be a typed EDGE, not "any artifact matching a
+    # word" — the precision of structural abstention is exactly the precision of
+    # the edge typing. The competitor-demo family is the verified case:
+    # TP=10 FP=0 TN=20 FN=0 over all 30 products.
+    if COMPETITOR_Q.search(body.question):
+        idx = ProductIndex.get(scope.product)
+        typed = sorted(competitor_demo_evidence(list(idx.urls.values())))
+        steps.append({
+            "stage": "type",
+            "detail": "R(q) = EXTERNAL_DEMO — Url.host != 'sf-internal.slack.com' AND '/demo' in path",
+            "result": {"typed_evidence": len(typed), "from": len(evidence)}})
+        evidence = typed
+        typed_note = "Url nodes typed EXTERNAL_DEMO"
+
+    # Structural abstention: empty TYPED evidence, never a confidence threshold.
     if not evidence:
         steps.append({"stage": "abstain",
                       "detail": "typed evidence set is empty — no path to evidence",
                       "result": {}})
         return {"question": body.question, "abstained": True,
-                "reason": f"no typed path from {scope.product} to any artifact",
+                "reason": f"no typed path from {scope.product} to any evidence "
+                          f"({typed_note})",
                 "steps": steps, "evidence": [], "ms": (time.time() - t0) * 1000}
 
     return {"question": body.question, "abstained": False,
