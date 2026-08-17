@@ -1,5 +1,15 @@
 # Research Briefs
 
+> **⚠️ HISTORICAL RECORD — Stage 1 is complete (17 Aug 2026). Do not re-run these.**
+> Briefs **A, B, C and D are done**; their answers are in `plan/context/` and supersede
+> everything below. **Brief E was cut** before it ran — Stage 0.2 measured that HERB's document
+> generations extend rather than contradict, and that no question is scored on resolving a
+> conflict (`03-ARCHITECTURE.md` §7).
+>
+> Two premises stated below are now known to be wrong and are kept only so the briefs read as
+> they were issued: disk is **~362 GiB**, not ~12 GB, and the system Python is **3.9.6**, not
+> 3.14.4. Corrected in `02-SETUP-AND-SOURCES.md` §3.
+
 Five research tasks that must be completed before or alongside implementation. Each produces one file in `plan/context/`.
 
 **How to run these:** launch one agent per brief, copying the brief verbatim as the prompt.

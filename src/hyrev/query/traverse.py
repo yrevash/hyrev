@@ -73,7 +73,12 @@ def _prop(node: dict, *names):
 
 
 def _unpack(rows) -> tuple[set[str], set[str]]:
-    """Pull artifact keys and person eids off the returned path objects."""
+    """Pull artifact ids and person eids off the returned path objects.
+
+    Artifacts join on `herb_id` — the bare HERB artifact id, which is what the
+    `citations` ground truth uses. `key` is namespaced as product/kind/id for
+    uniqueness and will NOT match citations; reading it silently scores recall 0.0.
+    """
     arts, people = set(), set()
     for r in rows:
         cell = r[0]
@@ -81,7 +86,7 @@ def _unpack(rows) -> tuple[set[str], set[str]]:
         for n in nodes:
             labels = n.get("labels", [])
             if "Artifact" in labels:
-                k = _prop(n, "key", "artifact_id", "id")
+                k = _prop(n, "herb_id", "key")
                 if k is not None:
                     arts.add(str(k))
             elif "Person" in labels:
@@ -94,12 +99,17 @@ def _unpack(rows) -> tuple[set[str], set[str]]:
 def product_scope(product: str, rel_types=None, max_len: int = 1,
                   result_limit: int = 100000) -> Retrieval:
     """Every artifact attached to a product. The 38,600 -> ~1,287 reduction."""
+    # Both ENDS are scoped by product. Selecting targets by `kind` instead looks
+    # equivalent but is not: `kind` matches all 38,600 artifacts, so the frontier
+    # explodes and the server rejects the query outright —
+    #   429 native_path_edges rejected: actual 1000001 exceeds limit 1000000
+    # Scoping the target by product keeps the target set at ~1,287.
     rels = rel_types or ["ABOUT_PRODUCT"]
     cypher = (
         f"CALL algo.MSpaths({{sourceLabel:'Product', sourceProperty:'key', "
         f"sourceValues:[{_lit([product])}], "
-        f"targetLabel:'Artifact', targetProperty:'kind', "
-        f"targetValues:[{_lit(['slack','document','transcript','chat','url','pr'])}], "
+        f"targetLabel:'Artifact', targetProperty:'product', "
+        f"targetValues:[{_lit([product])}], "
         f"relTypes:[{_lit(rels)}], relDirection:'both', "
         f"maxLen:{max_len}, pathCount:0, resultLimit:{result_limit}}}) "
         f"YIELD path RETURN path"

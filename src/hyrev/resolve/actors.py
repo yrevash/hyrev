@@ -58,13 +58,14 @@ def product_name(path: str) -> str:
     return os.path.basename(path)[:-len(".json")]
 
 
-def repair_userid(raw: str, employees: dict[str, dict]) -> str:
-    """Canonicalise a Slack `userId`. Raises if it cannot be resolved.
+def repair_eid(raw: str, employees: dict[str, dict]) -> str:
+    """Canonicalise an eid read from a structured field. Raises if unresolvable.
 
-    22 of 33,632 userIds are malformed: 4 are wrapped in literal single quotes and
-    18 have a hex character dropped. A 7-hex prefix is unique inside a 530-key space,
-    so both defects resolve deterministically — no scoring, no threshold. Anything
-    that does not resolve to exactly one employee is a fault, not a fallback.
+    23 of the corpus's structured person references are malformed — 22 Slack `userId`s
+    and 1 PR reviewer login. Two defects: 4 are wrapped in literal single quotes, and 19
+    have a hex character dropped. A 7-hex prefix is unique inside a 530-key space, so
+    both resolve deterministically — no scoring, no threshold, no tie to break. Anything
+    that does not land on exactly one employee is a fault, not a fallback.
     """
     if raw in employees:
         return raw
@@ -91,25 +92,28 @@ def refs(kind: str, rec: dict, employees: dict[str, dict]) -> list[tuple[str, st
     admitting them would invent Person nodes.
     """
     out: list[tuple[str, str]] = []
+    fix = lambda raw: repair_eid(raw, employees)          # noqa: E731 - one-line alias
     if kind == "slack":
         user = rec["Message"]["User"]
         if user["userId"] != BOT:
-            out.append((AUTHORED, repair_userid(user["userId"], employees)))
+            out.append((AUTHORED, fix(user["userId"])))
         for eid in EID.findall(user["text"]):
             if eid in employees:
                 out.append((MENTIONED_IN, eid))
     elif kind == "document":
-        out.append((AUTHORED, rec["author"]))
+        out.append((AUTHORED, fix(rec["author"])))
     elif kind == "transcript":
-        out.extend((PARTICIPATED_IN, e) for e in rec["participants"])
+        out.extend((PARTICIPATED_IN, fix(e)) for e in rec["participants"])
     elif kind == "pr":
+        # An `eid_*` login means a salesforce/* PR; `EMP_*` logins are upstream GitHub
+        # noise with no mapping to an employee and are deliberately left as nothing.
         login = rec["user"]["login"]
         if login.startswith("eid_"):
-            out.append((AUTHORED, login))
+            out.append((AUTHORED, fix(login)))
         for review in rec["reviews"]:
             rlogin = review["user"]["login"]
             if rlogin.startswith("eid_"):
-                out.append((REVIEWED, rlogin))
+                out.append((REVIEWED, fix(rlogin)))
     elif kind not in ("url", "chat"):
         raise ValueError(f"unknown artifact kind {kind!r}")
 

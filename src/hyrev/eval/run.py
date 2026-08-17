@@ -16,6 +16,7 @@ import time
 
 from hyrev.eval import retrieval
 from hyrev.eval.questions import dev_subset, load_all
+from hyrev.query import refine as refine_mod
 from hyrev.query import traverse
 from hyrev.query.scope import Gazetteer
 
@@ -29,7 +30,8 @@ def retrieve_for(q, gaz: Gazetteer, cache: dict) -> tuple[set[str], float, str]:
         r = traverse.product_scope(s.product)
         cache[s.product] = r
     r = cache[s.product]
-    return r.artifacts, r.ms, r.cypher
+    narrowed, _applied = refine_mod.refine(r.artifacts, s, gaz)
+    return narrowed, r.ms, r.cypher
 
 
 def preflight():

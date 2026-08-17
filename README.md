@@ -23,12 +23,19 @@ only **0.550** recall, at 0.072 precision.
 A graph does not rank. It *walks* to the complete connected evidence set:
 
 ```
-38,600 artifacts  ->  ~1,287 per product  ->  release/role/channel scoping  ->  ~52
+38,600 artifacts  ->  ~1,250 per product  ->  [not yet achieved]  ->  ~52
+      measured, exact              recall 0.970          the honest gap
 ```
 
-Scope reduction is the mechanism, and it is exact rather than approximate. Every one of the
-1,514 questions names its product — we resolve that slot deterministically at **1514/1514**,
-with no model and no embeddings.
+Scope reduction is the mechanism, and the first stage is exact rather than approximate:
+every one of the 1,514 questions names its product, and we resolve that slot
+deterministically at **1514/1514**, with no model and no embeddings.
+
+**The second stage is not done, and the results table says so.** We reach recall 0.970 at
+the product bound but precision 0.059, so we are returning the product, not the evidence
+set. Two candidate narrowings were implemented and measured, and both made things worse —
+they are kept in `refine.py`, disabled, with the numbers. That is the single biggest known
+weakness in this submission, and it is where the next day of work belongs.
 
 ---
 
@@ -101,8 +108,62 @@ values parse and execute in 623 ms.
 
 ## Results
 
-<!-- RESULTS_TABLE -->
-*Populated by `just eval`. Every number is reproducible from committed configs in `results/`.*
+### Retrieval — frozen 200-question dev subset
+
+| system | recall | precision | F1 | mean retrieved |
+|---|---|---|---|---|
+| BM25 lexical, k=10 | 0.062 | 0.269 | 0.101 | 10 |
+| BM25 lexical, k=50 | 0.167 | 0.166 | 0.167 | 50 |
+| BM25 lexical, k=100 | 0.239 | 0.126 | 0.165 | 100 |
+| BM25 lexical, k=500 | 0.550 | 0.072 | 0.128 | 500 |
+| **graph traversal** | **0.970** | 0.059 | 0.110 | 1254 |
+
+Gold evidence averages **73.3** artifacts per question. Traversal p50 **278 ms**. **Gate (recall ≥ 0.85 and above BM25): PASS.**
+
+Per question type:
+
+| type | n | recall | precision |
+|---|---|---|---|
+| company | 32 | 0.964 | 0.108 |
+| content | 58 | 0.962 | 0.029 |
+| person | 64 | 0.969 | 0.077 |
+| pr | 41 | 0.987 | 0.031 |
+| url | 5 | 0.961 | 0.078 |
+
+> **Read precision honestly.** Recall of 0.97 comes with precision of 0.06 because
+> retrieval currently stops at the *product* reduction — 38,600 → ~1,250 — and does
+> not achieve the second reduction to ~52. We tried two narrowings and both were
+> measurably worse, so neither ships: filtering to the artifact kind the question
+> names takes `pr` recall from 1.000 to 0.081 (the question's noun is the *answer*
+> type, not the *evidence* type — `pr` questions cite 5,247 Slack messages against
+> 419 PRs), and a release date-window filter moved precision 0.059 → 0.060 while
+> taking recall to 0.821. Both remain in `refine.py`, measured and disabled.
+
+### Answers — set-typed families, zero LLM calls, $0
+
+| type | n | end-to-end F1 | oracle F1 (gold citations) | retrieval cost |
+|---|---|---|---|---|
+| company | 32 | 0.553 | 0.664 | +0.111 |
+| person | 64 | 0.297 | 0.521 | +0.225 |
+| pr | 41 | 0.097 | 0.932 | +0.835 |
+| url | 5 | 0.437 | 1.000 | +0.563 |
+| **all** | **142** | **0.302** | 0.689 | — |
+
+`llm_calls = 0`, spend **$0.00**. The oracle column is the
+same projection given gold citations, so the gap is exactly what retrieval costs.
+F1 is *extraction-free*: HERB's harness pipes prose through gpt-4o to extract ids
+first, and we emit exact sets instead, so these are an upper bound on that harness.
+
+### Structural abstention — competitor-demo family, all 30 products
+
+| TP | FP | TN | FN | accuracy | gold URLs recovered |
+|---|---|---|---|---|---|
+| 10 | 0 | 20 | 0 | 1.000 | 30/30 |
+
+Rule: a `Url` whose host is not `sf-internal.slack.com` **and** whose path contains
+`/demo`. The untyped variant — "does any demo URL exist" — scores 33%.
+
+*Every number above is reproducible via `just eval`, from committed configs in `results/`.*
 
 **Measurement discipline.** Retrieval is tuned on a frozen 200-question dev subset whose
 ids are committed in `results/dev_subset.json`. We never tune on the full set and report the

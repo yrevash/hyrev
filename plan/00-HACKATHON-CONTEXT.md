@@ -63,6 +63,19 @@ Plus the two named "hard parts":
 - **Entity resolution**
 - **Ontology alignment** ← almost every competing team will ignore this half
 
+> **How the track brief lines up with the measured datasets — read this before promising
+> anything (added Stage 2, 17 Aug 2026).**
+>
+> | The brief says | What is actually in the data |
+> |---|---|
+> | *"deciding that 'Sam', '@soham' and 'S. Ratnaparkhi' are one person"* | **Not in HERB.** 0 of 1,514 questions name a person; every person reference is already an `eid_*`. The inverted problem *is* there — 530 employees share 98 names — and the honest demo is showing that a name-based matcher would merge ten distinct people. `03-ARCHITECTURE.md` §3 |
+> | *"figuring out which of two contradictory statements to trust"* | **Not scored in HERB.** Generations extend rather than contradict, and no question asks which version is right. ERB does ship 20 `conflicting_info` questions. `03-ARCHITECTURE.md` §7 |
+> | *"ontology alignment"* | **Real, but only in ERB** — 1,885 field names across nine sources, with a free gold alignment. HERB is 40 leaf fields. `03-ARCHITECTURE.md` §6 |
+> | *"correctly recognizing when the answer just is not in there"* | **Real, scored, and 46% of HERB.** This is our strongest capability and it is a graph property, not a confidence score. |
+>
+> We demonstrate all four named capabilities. We are explicit about *which dataset* each one is
+> demonstrated on, and we do not manufacture a contradiction to demo against.
+
 ### Track 2 — Repos, Dependencies + Code as Graphs
 Path A: supply-chain blast radius over npm/PyPI (the TanStack compromise — 84 malicious artifacts across 42 packages in six minutes). Path B: code graphs for IDE assistants.
 
@@ -170,7 +183,8 @@ These are ours, not the competition's, and they shape every decision.
 | Time remaining | Deadline 20 Aug 11:59 PM PT |
 | Team | 2 people |
 | **API budget** | **~$10–15 total.** No bulk LLM extraction, ever. |
-| Hardware | Apple M3, 16 GB RAM, ~12 GB free disk |
+| Hardware | Apple M3, 16 GB RAM, **~362 GiB free disk** (the old "~12 GB" was stale; disk is not a constraint) |
+| Python | System `python3` is **3.9.6** with no `neo4j`. Use `uv venv --python 3.12`. |
 | Repo | https://github.com/yrevash/hyrev (public, initialised 16 Aug 2026) |
 
 ### Licensing notes — handle in the README from day one

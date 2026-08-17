@@ -26,16 +26,10 @@ class HydraError(RuntimeError):
     """A query the server refused. Carries the server's own message verbatim."""
 
 
-def query(cypher: str, params: dict | None = None, timeout: int = 120):
-    """Run one statement over the HTTP API. Returns a list of row-lists.
+_seq = 0
 
-    HTTP rather than Bolt because Bolt has no explicit transactions here and the
-    HTTP error bodies name the actual constraint that was violated, which is what
-    we want surfacing rather than a generic driver exception.
-    """
-    body = {"cell_id": CELL, "query": cypher}
-    if params:
-        body["parameters"] = params
+
+def _post(body: dict, timeout: int, cypher: str) -> dict:
     req = urllib.request.Request(
         f"{HTTP}/v1/graphs/{GRAPH}/query",
         data=json.dumps(body).encode(),
@@ -47,10 +41,49 @@ def query(cypher: str, params: dict | None = None, timeout: int = 120):
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())["rows"]
+            return json.loads(r.read())
     except urllib.error.HTTPError as e:
         detail = e.read().decode()[:600]
         raise HydraError(f"HTTP {e.code} on query: {detail}\n--- cypher ---\n{cypher[:400]}") from None
+
+
+def query(cypher: str, params: dict | None = None, timeout: int = 120,
+          page_size: int = 4096):
+    """Run one statement over the HTTP API and return ALL row-lists.
+
+    Results are PAGED. The server's default page is 1024 rows and it returns a
+    `next_cursor`; ignoring it silently truncates the result, which reads as a bad
+    answer rather than a bug — a product scope of 1,287 artifacts came back as
+    exactly 1024 and scored recall 0.0. Paging requires a STABLE `query_id` across
+    pages, or the server rejects the cursor as belonging to a different request.
+
+    HTTP rather than Bolt because Bolt has no explicit transactions here and the
+    HTTP error bodies name the actual constraint that was violated.
+    """
+    global _seq
+    _seq += 1
+    qid = f"hyrev-{_seq}"
+
+    body = {"cell_id": CELL, "query": cypher, "query_id": qid,
+            "page_size": min(page_size, 4096)}
+    if params:
+        body["parameters"] = params
+
+    rows = []
+    cursor = None
+    pages = 0
+    while True:
+        if cursor is not None:
+            body["cursor"] = cursor
+        payload = _post(body, timeout, cypher)
+        rows.extend(payload.get("rows") or [])
+        pages += 1
+        cursor = payload.get("next_cursor")
+        if cursor is None:
+            return rows
+        if pages > 10000:
+            raise HydraError(f"cursor did not terminate after {pages} pages — "
+                             f"refusing to loop forever\n{cypher[:200]}")
 
 
 def scalar(cypher: str, params: dict | None = None):

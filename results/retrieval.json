@@ -1,0 +1,45 @@
+{
+ "n": 200,
+ "recall": 0.9699535012293655,
+ "precision": 0.05852503666798163,
+ "f1": 0.11038939974720538,
+ "mean_retrieved": 1254.365,
+ "mean_gold": 73.29,
+ "by_type": {
+  "company": {
+   "n": 32,
+   "recall": 0.9644472509398496,
+   "precision": 0.10767915400493377,
+   "f1": 0.19372876851948367
+  },
+  "content": {
+   "n": 58,
+   "recall": 0.9621530698065601,
+   "precision": 0.02925796265630822,
+   "f1": 0.056789036361882504
+  },
+  "person": {
+   "n": 64,
+   "recall": 0.9693112930379693,
+   "precision": 0.0766548876414401,
+   "f1": 0.14207428429309493
+  },
+  "pr": {
+   "n": 41,
+   "recall": 0.9873358348968105,
+   "precision": 0.030887870510549763,
+   "f1": 0.0599017706163449
+  },
+  "url": {
+   "n": 5,
+   "recall": 0.9613636363636363,
+   "precision": 0.0779994142775725,
+   "f1": 0.14429183430729084
+  }
+ },
+ "bm25_best_recall": 0.5501843907834982,
+ "bm25_best_k": "500",
+ "gate_pass": true,
+ "sample_cypher": "CALL algo.MSpaths({sourceLabel:'Product', sourceProperty:'key', sourceValues:['ActionGenie'], targetLabel:'Artifact', targetProperty:'product', targetValues:['ActionGenie'], relTypes:['ABOUT_PRODUCT'], relDirection:'both', maxLen:1, pathCount:0, resultLimit:100000}) YIELD path RETURN path",
+ "latency_p50_ms": 278.2769203186035
+}

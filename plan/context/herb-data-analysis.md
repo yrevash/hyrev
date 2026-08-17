@@ -431,6 +431,65 @@ products depend on it.
 
 ---
 
+---
+
+### 8.6 · Where the `COMMENTED_ON` edge actually comes from — measured in Stage 2, 17 Aug 2026
+
+§8.4 established that 293 questions (19.4%) are answerable iff a
+`(role) → commented-on → (document)` edge exists, and Brief D §0.2 made that edge a hard
+requirement of the abstention rule (constraint A3). **No brief specified how to build it**, so
+Stage 2 measured it. Run read-only from `.research/repos/HERB` over all 30 product files.
+
+**First, the obvious guess is wrong.** `documents[].feedback` exists — it is a `str` on 200 of
+400 documents and `null` on the other 200 — but it is a bare bullet list of suggested changes
+with **0 `eid_` occurrences corpus-wide** and no role attribution. It carries the *content* of
+the answer and none of the *attribution*. **Do not build the edge from it.**
+
+**Where it comes from: Slack.** Over all **93** answerable questions matching
+`changes suggested by <ROLE> to improve the <DOC> for <P>`:
+
+```
+citation kinds across the 93 questions        : {'slack': 1206}      <- 100% slack, 0 documents
+distinct (channel, date) groups cited/question: 2, for all 93
+questions with >=1 cited message authored by a person holding the NAMED role : 93/93
+questions whose citation set contains a message carrying a doc link          : 93/93
+'/archives/docs/<slug>' slug == a documents[].id, exactly                    : 93/93
+cited groups that are a CONTIGUOUS seq run starting at the group's 1st message: 186/186
+cited runs that end BEFORE the end of their (channel,date) group             : 132/186
+cited groups containing NO doc-link seed message                             :  93/186
+slack messages corpus-wide containing an '/archives/docs/' link              : 299
+```
+
+Worked example (`AnomalyForce`, *"changes suggested by Engineering Lead to improve the Market
+Research Report"*): a Marketing Research Analyst posts
+`I've shared the <https://sf-internal.slack.com/archives/docs/alyaix_market_research_report|Market Research Report>`,
+and the next four messages are review comments from a Marketing Manager, an Engineering Lead and
+two UX Researchers. The ground-truth answer is the Engineering Lead's message, near-verbatim.
+
+**Therefore:**
+
+- `DISCUSSES` (Slack → Document) is exact and free: `slug == documents[].id`, 93/93.
+- `COMMENTED_ON` (Person → Document) = the author of each message in a doc-review thread.
+  The role comes from `employee.json`; there are only **10 distinct roles**
+  (Software Engineer 248, QA Specialist 78, Engineering Lead 47, Product Manager 45,
+  Technical Architect 22, VP of Engineering 18, UX Researcher 18, Marketing Research Analyst 18,
+  Chief Product Officer 18, Marketing Manager 18).
+- The retrieval unit is a **thread** (~13 citations over two groups), which is why `IN_THREAD`
+  replaces the unbuildable `REPLY_TO` (`ThreadReplies` is empty in 0/33,632 records).
+
+**Two things remain open and Phase 1 must close them — do not guess:**
+
+1. **Where a thread ends.** The cited run ends before the end of its `(channel, date)` group in
+   **132 of 186** cases, so "the whole day's channel traffic" is wrong (it is right in only
+   6/93 questions).
+2. **How the second group attaches.** **93 of the 186** cited groups contain no doc-link seed,
+   so a second linking rule exists and has not been identified.
+
+Acceptance for Phase 1: report the recall your rule achieves against the **1,206** known
+citations, and list what it misses.
+
+---
+
 ### Still open after Stage 0
 
 - **The exact `content` rubric.** 238 questions scored by a 0–100 gpt-4o likert judge we cannot
@@ -438,6 +497,16 @@ products depend on it.
 - **What `oracle_eval.py` actually scores** — the perfect-retrieval ceiling is the number that
   proves the thesis, and we have not run it (needs an OpenAI key and spend). Check whether the
   paper reports it before considering paying for it.
-- **Whether Slack `text` reliably carries `@eid_*` mentions**, which is the load-bearing
-  assumption for structural (non-lexical) identity per §4. 407 of 33,632 messages carry explicit
-  reversal language and those samples do embed `@eid_*`, but this was not measured corpus-wide.
+- ~~**Whether Slack `text` reliably carries `@eid_*` mentions**~~ — **CLOSED by Brief B §3,
+  measured corpus-wide, and the premise was wrong in our favour.** Identity is stated in a
+  *field*, not recovered from text: `Message.User.userId` is already an `eid_*` on 96.1% of
+  messages, and only 24 of 33,632 (0.1%) carry no resolvable identity at all. Only 28.0% of
+  messages carry an in-text `eid_`. **But the text channel is not optional** — it is the sole
+  source of 20 of the 1,053 ground-truth answer eids, and the regex must be **unanchored**
+  (`@eid_x` 12,949 · `@'eid_x'` 20 · bare `eid_x` 20; the 20 bare ones are exactly those 20
+  answers). See `entity-resolution-sota.md` §3.1a.
+- **Where a document-review thread ends, and how the second cited group attaches** — §8.6.
+  Load-bearing for 19.4% of the benchmark. Phase 1 owns it.
+- **Whether MiniCheck-Flan-T5-Large runs on this machine's MPS** — Brief D recommends it for
+  $0 groundedness on the 238 `content` answers but never installed it (`answer-harness-sota.md`
+  §10.2). Confirm before depending on it.
