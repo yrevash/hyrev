@@ -162,12 +162,32 @@ Three mandatory pieces: public repo with an OSS licence, a ≤3-minute demo vide
 | Repo | https://github.com/yrevash/hyrev |
 | Plan (hypothesis) | ✅ written — `plan/` |
 | HERB analysis | ✅ complete — `plan/context/herb-data-analysis.md` |
-| **Stage 0** | ⏳ **not started ← you are here** |
-| Stage 1 research | ⏳ briefs written, not run |
+| **Stage 0** | ✅ **complete, 17 Aug 2026** — all three answered in `herb-data-analysis.md` §8, scripts in `scripts/stage0/` |
+| Stage 1 research | ⏳ **← you are here.** Run **A alone first**, then **B + C**, then **D**. **E is CUT** (0.2 found no contradictions). |
 | Stage 2 final plan | ⏳ blocked on Stage 1 |
 | Stage 3 code | ⏳ nothing written |
 
-**Next action: Stage 0.1** — read `HERB/code/evaluate.py` and report how scoring works.
+**Next action: Stage 1, Brief A (HydraDB capabilities), run alone.** Take it verbatim from
+`plan/06-RESEARCH-BRIEFS.md`. One agent. Put `Do NOT spawn sub-agents. Do this work yourself.`
+in its prompt.
+
+**Carry these Stage 0 results into every brief — they change the briefs' premises:**
+
+1. **Brief E is cut.** Document generations extend and supersede; they do not contradict, and no
+   question is scored on resolving a conflict. Architecture §7 and Phase 6 get deleted in Stage 2.
+2. **HERB publishes no retrieval metric at all** — `citations` is never scored anywhere in its
+   code, and 32.96 is an *answer* score. Our recall number is our own definition, so the Phase 3
+   "beat BM25" clause is the only baseline that exists. Brief D must not assume otherwise.
+3. **Abstaining on an answerable question scores 0 — worse than a bad guess**, and the answerable
+   and unanswerable sets are scored by different metrics in different files. Structural abstention
+   must fire only on a genuinely empty evidence set. Brief D's abstention design depends on this.
+4. **19.4% of the benchmark (293 questions) is answerable iff a `role → commented-on → document`
+   edge exists.** Cleanest proof of the graph thesis in the dataset; Brief C and Stage 2 should
+   treat it as a headline capability, not a footnote.
+5. **No `EMP_*` → `eid_*` linking is needed** (all 167 `pr` questions checked). Brief B should not
+   spend any of its budget there.
+6. **`participants` / `user` / `reviews` are native JSON**, not stringified literals — the old
+   claim in §5 was wrong and is corrected. No `ast.literal_eval` in the ingest path.
 
 ## The thesis, in one line
 
