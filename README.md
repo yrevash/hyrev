@@ -112,45 +112,61 @@ values parse and execute in 623 ms.
 
 ### Retrieval — frozen 200-question dev subset
 
-| system | recall | precision | F1 | mean retrieved |
-|---|---|---|---|---|
-| BM25 lexical, k=10 | 0.062 | 0.269 | 0.101 | 10 |
-| BM25 lexical, k=50 | 0.167 | 0.166 | 0.167 | 50 |
-| BM25 lexical, k=100 | 0.239 | 0.126 | 0.165 | 100 |
-| BM25 lexical, k=500 | 0.550 | 0.072 | 0.128 | 500 |
-| **graph traversal** | **1.000** | 0.058 | 0.110 | 1298 |
+Reported in **two stages**, because quoting only the first while answering from the
+second would be misleading.
 
-Gold evidence averages **73.3** artifacts per question. Traversal p50 **412 ms**. **Gate (recall ≥ 0.85 and above BM25): PASS.**
+**Stage 1 — graph traversal** (`algo.MSpaths`, executed in-database). This is what the
+go/no-go gate tests: can the graph reach the complete evidence set at all?
 
-Per question type:
+| system | recall | precision | mean retrieved |
+|---|---|---|---|
+| BM25 lexical, k=10 | 0.062 | 0.269 | 10 |
+| BM25 lexical, k=100 | 0.239 | 0.126 | 100 |
+| BM25 lexical, k=500 | 0.550 | 0.072 | 500 |
+| **graph traversal** | **1.000** | 0.058 | 1298 |
+
+**Gate (recall ≥ 0.85 and above BM25): PASS.** Gold evidence averages 73.3
+artifacts per question; traversal p50 **709 ms**.
+
+**Stage 2 — after per-type routing.** This is the set answers are actually built from.
+It trades evidence recall for answer quality, deliberately and measurably: end-to-end F1
+goes **0.306 → 0.352** with routing on, and retrieval precision **0.058 → 0.101**.
+
+| | recall | precision | mean retrieved |
+|---|---|---|---|
+| stage 1, product scope | 1.000 | 0.058 | 1298 |
+| stage 2, routed | 0.686 | **0.101** | 617 |
+
+Per question type, stage 2:
 
 | type | n | recall | precision |
 |---|---|---|---|
-| company | 32 | 1.000 | 0.104 |
+| company | 32 | 0.692 | 0.236 |
 | content | 58 | 1.000 | 0.030 |
-| person | 64 | 1.000 | 0.078 |
-| pr | 41 | 1.000 | 0.031 |
+| person | 64 | 0.515 | 0.121 |
+| pr | 41 | 0.464 | 0.070 |
 | url | 5 | 1.000 | 0.072 |
 
-> **Read precision honestly.** Recall of 1.000 comes with precision of 0.058 because
-> the *retrieval* stage stops at the product reduction — 38,600 → ~1,300. The second
-> reduction happens at the routing stage instead, and only where it measurably helps.
+> **How the second reduction was found, and what it cost.** We measured the gold set's
+> shape rather than guessing at filters: a question cites a median of **5 conversations
+> out of ~132** per product, and **70.6% of touched conversations are cited in full**
+> (median purity 1.000). So the unit of evidence is the conversation, not the message.
 >
-> We measured the shape of the gold set before narrowing again: a question cites a median
-> of **5 conversations out of ~132** per product, and **70.6% of touched conversations are
-> cited in full** (median purity 1.000). So the unit of evidence is the conversation, not
-> the message. Ranking conversations and keeping the top N takes `pr` from 0.100 to 0.250
-> end-to-end — but takes `person` from 0.271 to 0.224 and `company` from 0.589 to 0.516.
-> `pr` is the only family whose answer is named by an explicit in-conversation reference
-> (`PR#7`, `/pull/24`); the others are answered by who spoke across the whole product. So
-> we **route by question type** rather than pick one global depth, which is worth
-> **+0.046 end-to-end (0.306 → 0.352)**.
+> Narrowing is then applied **per question type**, because one setting cannot serve all:
+> `company` narrows to conversations referencing a `CUST-` id — **2.4× precision at
+> identical answer F1**, the cleanest win here; `pr` routes through the `MENTIONS_PR`
+> relation (Slack says "PR#7", `/pull/24`) for 0.100 → 0.240; `person` takes a light
+> lexical narrowing for 0.255 → 0.275; `url` is left alone because a typed property
+> already answers it.
 >
-> Two narrowings measured and rejected, kept in `refine.py` with their numbers so nobody
-> re-derives them: filtering to the artifact kind the question names takes `pr` recall
-> from 1.000 to 0.081 (the question's noun is the *answer* type, not the *evidence* type —
-> `pr` questions cite 5,247 Slack messages against 419 PRs), and a release date-window
-> filter moved precision 0.059 → 0.060 while taking recall to 0.821.
+> Three narrowings measured and **rejected**, kept with their numbers so nobody
+> re-derives them: filtering to the artifact kind the question names (`pr` recall
+> 1.000 → 0.081 — the question's noun is the *answer* type, not the *evidence* type),
+> a release date-window filter (precision +0.001 for recall −0.179), and message-level
+> `CUST-` filtering (precision 5× but recall 1.000 → 0.182).
+>
+> **Remaining weakness, stated plainly:** `pr` sits at 0.240 end-to-end against an oracle
+> of 0.932, so evidence selection — not answer logic — is still the dominant loss.
 
 ### Answers — set-typed families, zero LLM calls, $0
 

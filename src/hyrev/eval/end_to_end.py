@@ -33,7 +33,7 @@ from hyrev.query import traverse
 from hyrev.query.answer import (ProductIndex, wants_argmax, answer_company,
                                 answer_person, answer_pr, answer_url,
                                 load_customers, load_employees)
-from hyrev.query.conversations import Conversations, content_words
+from hyrev.query import route as route_mod
 from hyrev.query.scope import Gazetteer
 
 HERB = os.environ.get("HERB_DIR", ".research/repos/HERB")
@@ -64,38 +64,21 @@ def main():
         evidence = cache[scope.product].artifacts
         idx = ProductIndex.get(scope.product)
 
+        routed, _ = route_mod.route(scope.product, q.qtype, q.question,
+                                    scope.roles, employees, evidence)
+
         if q.qtype == "pr":
-            # Route via the MENTIONS_PR relation: rank the conversations the
-            # traversal returned, then take the PRs those conversations name.
-            convs = Conversations.get(scope.product)
-            qdocs = {i for i, x in idx.docs.items()
-                     if x["type"].lower() in q.question.lower()}
-            ranked = convs.score(content_words(q.question), set(scope.roles),
-                                 qdocs, employees)
-            bynum = {p["number"]: p for p in idx.prs.values()
-                     if "/salesforce/" in p.get("link", "")}
-            nums = convs.top_prs(ranked, PR_TOP_N)
-            got = sorted({bynum[x]["link"] for x in nums if x in bynum})
+            got = route_mod.prs_named_in(scope.product, q.question,
+                                         scope.roles, employees)
         elif q.qtype == "person":
-            # Narrowing helps person only in combination with the stricter
-            # singular-argmax rule; with the looser rule it hurt, because a wide
-            # argmax was silently compensating for wide retrieval.
-            convs = Conversations.get(scope.product)
-            qdocs = {i for i, x in idx.docs.items()
-                     if x["type"].lower() in q.question.lower()}
-            ranked = convs.score(content_words(q.question), set(scope.roles),
-                                 qdocs, employees)
-            non_slack = set(idx.docs) | set(idx.transcripts) | set(idx.chats) | \
-                set(idx.urls) | set(idx.prs)
-            ev = convs.top_ids(ranked, PERSON_TOP_N) | non_slack
-            got = answer_person(scope.product, ev, scope.roles, employees,
+            got = answer_person(scope.product, routed, scope.roles, employees,
                                 aggregate=wants_argmax(q.question))
         elif q.qtype == "url":
-            got = answer_url(scope.product, evidence,
+            got = answer_url(scope.product, routed,
                              external_only=bool(re.search(r"competitor", q.question, re.I)))
         elif q.qtype == "company":
             agg = "max" if re.search(r"\bmaximum|most|highest\b", q.question, re.I) else None
-            got = answer_company(scope.product, evidence, customers, aggregate=agg)
+            got = answer_company(scope.product, routed, customers, aggregate=agg)
         else:
             continue
         scores[q.qtype].append(f1_score_sets(got, q.ground_truth))

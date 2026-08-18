@@ -8,6 +8,7 @@ convincing thing this system does.
 from __future__ import annotations
 
 import os
+import re
 import time
 
 from fastapi import FastAPI
@@ -15,15 +16,44 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from hyrev import db
+from hyrev.query import route as route_mod
 from hyrev.query import traverse
 from hyrev.query.abstain import COMPETITOR_Q, competitor_demo_evidence
-from hyrev.query.answer import ProductIndex
+from hyrev.query.answer import ProductIndex, load_employees
 from hyrev.query.scope import Gazetteer
 
 app = FastAPI(title="hyrev", description="Enterprise ontology QA on HydraDB")
 _gaz: Gazetteer | None = None
 
 STATIC = os.path.join(os.path.dirname(__file__), "static")
+
+
+_EMP = None
+
+
+def _employees():
+    global _EMP
+    if _EMP is None:
+        _EMP = load_employees()
+    return _EMP
+
+
+def classify(question: str) -> str:
+    """Question type from the wording. Deterministic, no model.
+
+    Only used to pick a routing strategy — it never decides answerability, which
+    is structural. A wrong guess costs precision, never a false refusal.
+    """
+    q = question.lower()
+    if re.search(r"\bpr\b|pull request", q):
+        return "pr"
+    if "employee id" in q or "who " in q:
+        return "person"
+    if re.search(r"\burl|link|demo\b", q):
+        return "url"
+    if re.search(r"\bcompan(y|ies)\b", q):
+        return "company"
+    return "content"
 
 
 def gaz() -> Gazetteer:
@@ -72,8 +102,17 @@ def ask(body: Ask):
                   "cypher": r.cypher,
                   "result": {"artifacts": len(r.artifacts), "ms": round(r.ms)}})
 
-    evidence = sorted(r.artifacts)
-    typed_note = "all artifacts on the product traversal"
+    # Same router the evaluation uses. If the demo answered from a different
+    # evidence set than the measured numbers, the video would be showing
+    # something the README does not describe.
+    qtype = classify(body.question)
+    routed, applied = route_mod.route(scope.product, qtype, body.question,
+                                      scope.roles, _employees(), r.artifacts)
+    steps.append({"stage": "route",
+                  "detail": f"question type '{qtype}' -> {applied}",
+                  "result": {"from": len(r.artifacts), "to": len(routed)}})
+    evidence = sorted(routed)
+    typed_note = applied
 
     # Typed projection. R(q) must be a typed EDGE, not "any artifact matching a
     # word" — the precision of structural abstention is exactly the precision of
