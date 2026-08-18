@@ -83,6 +83,9 @@
     <div class="card">
       <div class="verdict"><span class="dot" id="dot"></span><span id="verdict"></span></div>
       <div class="reason" id="reason"></div>
+      <div id="proseAnswer" hidden style="margin-top:12px;padding:12px;background:#0b0f14;
+           border:1px solid var(--line);border-radius:6px;white-space:pre-wrap;
+           font-size:14px;line-height:1.5"></div>
     </div>
 
     <h2 style="margin-top:24px">Trace — how the graph got there</h2>
@@ -99,6 +102,7 @@ const EXAMPLES = [
   "What are the demo URLs shared by team members for AnomalyForce's competitor products?",
   "What are the demo URLs shared by team members for TrendForce's competitor products?",
   "Find the name of company that has the maximum number of resolved bugs in PitchForce",
+  "What are the changes suggested by Engineering Lead to improve the Market Research Report for AnomalyForce?",
 ];
 
 const $ = id => document.getElementById(id);
@@ -147,6 +151,9 @@ function render(d) {
   $('verdict').textContent = abstained
     ? 'Abstained — the answer is not in the data'
     : `Answered from ${d.evidence_total} evidence artifacts`;
+  const ans = $('proseAnswer');
+  if (d.answer) { ans.textContent = d.answer; ans.hidden = false; }
+  else { ans.hidden = true; }
   $('reason').textContent = abstained
     ? (d.reason || '') + '  ·  structural: no path to evidence, not a confidence threshold'
     : `${Math.round(d.ms)} ms end to end`;

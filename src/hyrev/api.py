@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from hyrev import db
 from hyrev.query import route as route_mod
 from hyrev.query import traverse
+from hyrev.query import content as content_mod
 from hyrev.query.abstain import COMPETITOR_Q, competitor_demo_evidence
 from hyrev.query.answer import ProductIndex, load_employees
 from hyrev.query.scope import Gazetteer
@@ -65,6 +66,7 @@ def gaz() -> Gazetteer:
 
 class Ask(BaseModel):
     question: str
+    answer: bool = True          # set false to skip local generation and return fast
 
 
 @app.get("/health")
@@ -138,8 +140,27 @@ def ask(body: Ask):
                           f"({typed_note})",
                 "steps": steps, "evidence": [], "ms": (time.time() - t0) * 1000}
 
+    # Prose answer for `content` questions only. The other four families have
+    # exact-set ground truth and are answered by projection for $0; content is the
+    # one family that genuinely needs generation. The model is LOCAL (ollama), so
+    # this still costs nothing — but it takes ~15 s, so it is opt-out via ?answer=0
+    # and never blocks the evidence and trace, which return regardless.
+    answer_text = None
+    if qtype == "content" and body.answer and content_mod.available():
+        try:
+            answer_text, _ = content_mod.answer(scope.product, body.question,
+                                                scope.roles, _employees())
+            steps.append({"stage": "generate",
+                          "detail": f"local {content_mod.MODEL} over the routed evidence — $0",
+                          "result": {"chars": len(answer_text or "")}})
+        except Exception as e:
+            steps.append({"stage": "generate",
+                          "detail": f"local generation unavailable: {e}",
+                          "result": {}})
+
     return {"question": body.question, "abstained": False,
             "scope": scope.as_dict(),
+            "answer": answer_text,
             "evidence": evidence[:200],
             "evidence_total": len(evidence),
             "steps": steps,

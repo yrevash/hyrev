@@ -183,6 +183,28 @@ same projection given gold citations, so the gap is exactly what retrieval costs
 F1 is *extraction-free*: HERB's harness pipes prose through gpt-4o to extract ids
 first, and we emit exact sets instead, so these are an upper bound on that harness.
 
+### Content questions — the one family that needs a model, still $0
+
+238 of the 815 answerable questions are prose. They are answered by a **local** model
+(`qwen2.5:7b` via ollama), which keeps the project's zero-spend property intact:
+**$0.00 total API spend, ingest to answer.**
+
+| n | mean judge score | empty answers | spend |
+|---|---|---|---|
+| 58 | 52.2 / 100 | 7 | **$0.00** |
+
+> **Known defect:** 7 of 58 answers came back empty and score 0. The
+> distribution is bimodal — 37 of 58 score 60+ (median
+> 72), while 21 fail outright, the empties among them. That
+> is a generator bug worth fixing, not a tuning problem, and it drags the mean down from a
+> median of 72 to a mean of 52.2.
+>
+> **Indicative only — do not read this as a benchmark result.** The answers are generated
+> *and* judged by the same local 7B model, which is self-evaluation. It is not the paper's
+> gpt-4o judge and is **not comparable to the published 32.96**. `results/content.json`
+> carries `indicative_only: true`. What it does show is that the content path works end to
+> end on real retrieved evidence, at no cost.
+
 ### Structural abstention — competitor-demo family, all 30 products
 
 | TP | FP | TN | FN | accuracy | gold URLs recovered |

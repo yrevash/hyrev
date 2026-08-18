@@ -65,7 +65,18 @@ Click the **AnomalyForce competitor** example, then the **TrendForce competitor*
 
 *Screen: side-by-side of the two answers; then `results/abstention.json`.*
 
-### 1:55–2:20 · Identity, and the trap we avoided
+### 1:50–2:05 · The one family that needs a model — and it still costs nothing
+
+Click the **"changes suggested by Engineering Lead"** example.
+
+> "Four of the five question families have exact-set answers, so we project them
+> straight off the graph — no model, no cost. Only prose questions need generation, and
+> we run those on a **local** model. So the entire system, ingest to answer, has spent
+> **zero dollars**."
+
+*Screen: the prose answer, and the `generate` step in the trace naming the local model.*
+
+### 2:05–2:25 · Identity, and the trap we avoided
 
 > "The brief says the hard part is deciding that 'Sam' and '@soham' are one person. In this
 > data the opposite is true and it is nastier: **530 employees share only 98 names.**
@@ -78,7 +89,7 @@ Click the **AnomalyForce competitor** example, then the **TrendForce competitor*
 
 *Screen: the ER ablation table from `just ablation` — string-only vs structural.*
 
-### 2:20–2:40 · Alignment, briefly and honestly
+### 2:25–2:40 · Alignment, briefly and honestly
 
 > "The other named hard part is ontology alignment, which most teams skip. We align 1,885
 > fields across EnterpriseRAG-Bench's nine real sources and emit standard **SSSOM** with
@@ -107,3 +118,10 @@ Click the **AnomalyForce competitor** example, then the **TrendForce competitor*
   in the README. Claiming otherwise invites exactly the scrutiny that would find it.
 - **Do not** show a number that is not in `results/`. Everything on screen must be
   reproducible from a committed config.
+- **Do not** quote the content score as a headline result. It is generated AND judged by
+  the same local 7B model, which is self-evaluation. `results/content.json` marks it
+  `indicative_only`. Say "the content path works end to end at zero cost" — not "we
+  score X on content".
+- **Do not** say retrieval recall is 1.000 without saying which stage. Stage 1 (graph
+  traversal) is 1.000; the routed set answers are built from is lower. The README
+  reports both, and so should you.

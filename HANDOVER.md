@@ -73,9 +73,11 @@ instant disqualifier.
   whole product (~1,300 artifacts) and the narrowing happens at the routing stage. `pr`
   scores 0.240 against an oracle of 0.932, so most remaining loss is retrieval breadth,
   not answer logic. **This is the first thing to work on if there is any time left.**
-- The **238 `content` questions are unscored** — they need a paid LLM judge and there
-  were no API credentials on this machine. Budget from research: ~$1.12 on
-  `claude-haiku-4-5` via Batch, ~$12.33 worst case. Nothing was spent.
+- The **238 `content` questions are now answered** by a local model via ollama
+  (`qwen2.5:7b`), so all five question families work end to end and total spend is
+  still **$0.00**. The score (52.2/100 on 58 dev questions) is
+  **indicative only** — same local model generates and judges, so it is self-evaluation
+  and is not comparable to the paper's gpt-4o judge. Do not quote it as a result.
 - `OF_RELEASE` is absent for all 33,632 Slack messages. The channel id carries a
   *mangled* codename (`ch-orcex-` against a real `onforcex`); only 15/302 match exactly,
   so a fuzzy rule would inject silent errors into exactly the "previous release"
