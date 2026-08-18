@@ -41,5 +41,5 @@
  "bm25_best_k": "500",
  "gate_pass": true,
  "sample_cypher": "CALL algo.MSpaths({sourceLabel:'Product', sourceProperty:'key', sourceValues:['ActionGenie'], targetLabel:'Artifact', targetProperty:'product', targetValues:['ActionGenie'], relTypes:['ABOUT_PRODUCT'], relDirection:'both', maxLen:1, pathCount:0, resultLimit:100000}) YIELD path RETURN path",
- "latency_p50_ms": 383.2979202270508
+ "latency_p50_ms": 703.5799026489258
 }

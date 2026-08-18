@@ -233,4 +233,7 @@ just eval
   arXiv:2605.05253. Used for the ontology-alignment demonstration.
 - Libraries: `neo4j` (Python driver), `rank-bm25`, `fastapi`, `uvicorn`.
 
+See [HANDOVER.md](HANDOVER.md) for what remains (demo video, submission form, push) and the
+honest list of known weaknesses.
+
 This project is MIT licensed — see [LICENSE](LICENSE).
