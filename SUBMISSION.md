@@ -44,9 +44,15 @@ A graph-native QA system over HERB, with three things most entries will not have
    with zero products in both, so no rule that reads the question text can work.
 
 2. Identity without name matching. 530 employees share only 98 distinct names — "Hannah
-   Taylor" is 10 different people. Fuzzy matching over-merges catastrophically. Our
-   ablation: name matching alone 18.9%, adding one graph edge (MEMBER_OF) 76.8%, exact
-   structural resolution 100%. Zero labelling cost, zero LLM calls.
+   Taylor" is 10 different people, and 98.9% of employees share a name with someone else,
+   so fuzzy matching or an LLM asked "same person?" over-merges catastrophically and never
+   notices. We measured something stronger than a better matcher: 0 of 1,514 questions
+   contain any employee name, and every person reference is already an explicit `eid_`
+   string. So we do no clustering at all, which makes transitive over-merging structurally
+   impossible rather than merely avoided. A masked-label ablation (name matching alone
+   18.9%, one MEMBER_OF edge 76.8%, against a gold-given oracle ceiling of 100%) is kept in
+   `src/hyrev/resolve/ablation.py` as a robustness demonstration, not a pipeline stage.
+   Zero labelling cost, zero LLM calls.
 
 3. Ontology alignment, the half of the brief most teams skip — 164 core fields across
    EnterpriseRAG-Bench's nine real sources, emitted as standard SSSOM with per-mapping
