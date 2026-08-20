@@ -91,10 +91,11 @@ Click the **"changes suggested by Engineering Lead"** example.
 
 ### 2:25–2:40 · Alignment, briefly and honestly
 
-> "The other named hard part is ontology alignment, which most teams skip. We align 1,885
-> fields across EnterpriseRAG-Bench's nine real sources and emit standard **SSSOM** with
-> per-mapping justification. Instance-based matching, because we measured that field
-> *values* carry more signal than field *names* here — 0.912 F1 versus 0.805."
+> "The other named hard part is ontology alignment, which most teams skip. We match 164
+> core fields across EnterpriseRAG-Bench's nine real sources into **311 SSSOM mappings**
+> with per-mapping justification. And we tried to reproduce the paper's headline: its
+> 0.182 to 0.832 gain from stable matching collapses to **+0.02 F1** once both arms tune
+> their own threshold — the 'stable' matcher is byte-identical to plain greedy."
 
 *Screen: `results/erb_alignment.sssom.tsv`.*
 

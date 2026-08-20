@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import collections
 import json
+import os
 import re
 import statistics
 import time
@@ -212,6 +213,27 @@ def run(base: str = actors.BASE) -> None:
             f"this table; re-derive the collision statistics first.")
     print(f"\n  string-only is visibly poor ({lex_acc:.1f}%) and the graph edge more than "
           f"{str_acc / lex_acc:.1f}x it ({str_acc:.1f}%).")
+
+    # Written to results/ because DEMO.md's own rule is "do not show a number that
+    # is not in results/" — and these three were quoted in SUBMISSION.md while
+    # living nowhere but stdout. `oracle` is flagged in the file itself: stage 3
+    # is handed the answer, so it is a ceiling, not a shipped capability.
+    out = {
+        "lexical_pct": round(lex_acc, 1),
+        "structural_pct": round(str_acc, 1),
+        "structural_over_lexical": round(str_acc / lex_acc, 1),
+        "oracle_pct": round(100.0 * stages["oracle"].expected_hits / stages["oracle"].slots, 1),
+        "oracle_is_a_ceiling": True,
+        "oracle_note": "stage 3 is given the gold answer; it measures the ceiling, not the system",
+        "slots": stages["lexical"].slots,
+        "hydradb_ms": round(1000 * graph_seconds, 1),
+        "llm_calls": 0,
+    }
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "results", "er_ablation.json")
+    path = os.path.abspath(path)
+    with open(path, "w") as fh:
+        json.dump(out, fh, indent=2, sort_keys=True)
+    print(f"\n  -> {os.path.relpath(path)}")
 
 
 if __name__ == "__main__":

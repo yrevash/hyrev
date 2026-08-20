@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import os
 import re
 import time
 from collections import defaultdict
@@ -30,6 +31,7 @@ from collections import defaultdict
 from hyrev.eval.answers import f1_score_sets
 from hyrev.eval.questions import dev_subset
 from hyrev.query import traverse
+from hyrev.query.qtype import classify
 from hyrev.query.answer import (ProductIndex, wants_argmax, answer_company,
                                 answer_person, answer_pr, answer_url,
                                 load_customers, load_employees)
@@ -46,6 +48,10 @@ def main():
     gaz = Gazetteer()
     employees = load_employees()
     customers = load_customers()
+    # HYREV_CLASSIFY=1 routes the way the shipped API routes — from the question
+    # wording — instead of from HERB's gold `type` field. Gold-type routing
+    # measures a ceiling; this measures the pipeline someone would actually run.
+    use_classify = os.environ.get("HYREV_CLASSIFY") == "1"
     dev = dev_subset()
     cache: dict[str, traverse.Retrieval] = {}
     scores: dict[str, list[float]] = defaultdict(list)
@@ -67,16 +73,17 @@ def main():
         routed, _ = route_mod.route(scope.product, q.qtype, q.question,
                                     scope.roles, employees, evidence)
 
-        if q.qtype == "pr":
+        qtype = classify(q.question) if use_classify else q.qtype
+        if qtype == "pr":
             got = route_mod.prs_named_in(scope.product, q.question,
                                          scope.roles, employees)
-        elif q.qtype == "person":
+        elif qtype == "person":
             got = answer_person(scope.product, routed, scope.roles, employees,
                                 aggregate=wants_argmax(q.question))
-        elif q.qtype == "url":
+        elif qtype == "url":
             got = answer_url(scope.product, routed,
                              external_only=bool(re.search(r"competitor", q.question, re.I)))
-        elif q.qtype == "company":
+        elif qtype == "company":
             agg = "max" if re.search(r"\bmaximum|most|highest\b", q.question, re.I) else None
             got = answer_company(scope.product, routed, customers, aggregate=agg)
         else:

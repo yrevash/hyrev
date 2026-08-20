@@ -78,7 +78,7 @@ demonstration, not a pipeline stage.
 
 **3. Ontology alignment — the half of the brief most teams skip.**
 Instance-based field matching plus greedy 1-to-1 per source pair across
-EnterpriseRAG-Bench's nine real sources (1,885 fields), emitted as **SSSOM** with provenance
+EnterpriseRAG-Bench's nine real sources (164 core fields), emitted as **SSSOM** with provenance
 and per-mapping justification: `results/erb_alignment.sssom.tsv`.
 
 We also checked the literature we were about to build on, and it did not survive: the
@@ -183,6 +183,23 @@ same projection given gold citations, so the gap is exactly what retrieval costs
 F1 is *extraction-free*: HERB's harness pipes prose through gpt-4o to extract ids
 first, and we emit exact sets instead, so these are an upper bound on that harness.
 
+### Ceiling versus deployable
+The end-to-end numbers above route each question to its answer projection using
+HERB's gold `type` field. The shipped API cannot do that — it has only the
+question text — so that column is a **ceiling**, not the pipeline. Both are now
+measured:
+| routing | ALL | company | person | pr | url |
+|---|---|---|---|---|---|
+| gold `type` (ceiling) | **0.352** | 0.579 | 0.303 | 0.240 | 0.437 |
+| `classify()` (deployable) | **0.332** | 0.579 | 0.259 | 0.240 | 0.437 |
+`HYREV_CLASSIFY=1 python -m hyrev.eval.end_to_end` reproduces the second row.
+The gap is 0.020 because `classify()` (`src/hyrev/query/qtype.py`) agrees with the
+gold label on **795 of 815** answerable questions — 97.5%, and 100% on company,
+content, pr and url. It was 80.9% before two regex bugs were fixed: `\bpr\b`
+never matches "PRs", which sent 156 of 167 pr questions down the url route, and
+`\burl|link|demo\b` parses as `(\burl)|(link)|(demo\b)`, so bare "link" matched
+"hyperlink".
+
 ### Content questions — the one family that needs a model, still $0
 
 238 of the 815 answerable questions are prose. They are answered by a **local** model
@@ -244,7 +261,7 @@ cd ../..
 just up
 
 # 3. python env
-uv venv --python 3.12 hv && uv pip install --python hv/bin/python neo4j rank-bm25 fastapi uvicorn
+uv venv --python 3.12 hv && uv pip install --python hv/bin/python -r requirements.txt
 
 # 4. build the graph, then evaluate
 just ingest
@@ -269,7 +286,8 @@ just eval
   that compete with OpenAI." We train no models.
 - **EnterpriseRAG-Bench** — https://github.com/onyx-dot-app/EnterpriseRAG-Bench,
   arXiv:2605.05253. Used for the ontology-alignment demonstration.
-- Libraries: `neo4j` (Python driver), `rank-bm25`, `fastapi`, `uvicorn`.
+- Libraries: `rank-bm25`, `fastapi`, `uvicorn`. HydraDB is reached over its HTTP
+  query API using `urllib` from the standard library — no driver dependency.
 
 See [HANDOVER.md](HANDOVER.md) for what remains (demo video, submission form, push) and the
 honest list of known weaknesses.

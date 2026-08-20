@@ -59,7 +59,7 @@ instant disqualifier.
 **Passing, measured, reproducible via `just eval`:**
 
 - Retrieval **recall 1.000** vs a BM25 baseline of **0.550** on a frozen 200-question
-  dev subset. Traversal p50 ~400 ms. The Phase 3 go/no-go gate passes.
+  dev subset. Traversal p50 709 ms. The Phase 3 go/no-go gate passes.
 - End-to-end answer **F1 0.352**, **zero LLM calls, $0.00 spent**.
 - Structural abstention **TP=10 FP=0 TN=20 FN=0** across all 30 products, 30/30 gold
   URLs recovered.

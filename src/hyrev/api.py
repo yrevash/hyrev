@@ -20,7 +20,10 @@ from hyrev.query import route as route_mod
 from hyrev.query import traverse
 from hyrev.query import content as content_mod
 from hyrev.query.abstain import COMPETITOR_Q, competitor_demo_evidence
-from hyrev.query.answer import ProductIndex, load_employees
+from hyrev.query.qtype import classify
+from hyrev.query.answer import (ProductIndex, load_employees, load_customers,
+                                answer_person, answer_url, answer_pr, answer_company,
+                                wants_argmax)
 from hyrev.query.scope import Gazetteer
 
 app = FastAPI(title="hyrev", description="Enterprise ontology QA on HydraDB")
@@ -30,6 +33,14 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 
 _EMP = None
+_CUST = None
+
+
+def _customers():
+    global _CUST
+    if _CUST is None:
+        _CUST = load_customers()
+    return _CUST
 
 
 def _employees():
@@ -37,24 +48,6 @@ def _employees():
     if _EMP is None:
         _EMP = load_employees()
     return _EMP
-
-
-def classify(question: str) -> str:
-    """Question type from the wording. Deterministic, no model.
-
-    Only used to pick a routing strategy — it never decides answerability, which
-    is structural. A wrong guess costs precision, never a false refusal.
-    """
-    q = question.lower()
-    if re.search(r"\bpr\b|pull request", q):
-        return "pr"
-    if "employee id" in q or "who " in q:
-        return "person"
-    if re.search(r"\burl|link|demo\b", q):
-        return "url"
-    if re.search(r"\bcompan(y|ies)\b", q):
-        return "company"
-    return "content"
 
 
 def gaz() -> Gazetteer:
@@ -145,6 +138,29 @@ def ask(body: Ask):
     # one family that genuinely needs generation. The model is LOCAL (ollama), so
     # this still costs nothing — but it takes ~15 s, so it is opt-out via ?answer=0
     # and never blocks the evidence and trace, which return regardless.
+    # The four exact-set families are answered by the SAME projections the
+    # evaluation uses (eval/end_to_end.py:70-81). Without this the API returned a
+    # list of artifact ids and `answer: null` for every non-content question —
+    # evidence with no answer, and `abstained: false` to say it had not refused.
+    answer_set: list[str] | None = None
+    if qtype == "pr":
+        answer_set = route_mod.prs_named_in(scope.product, body.question,
+                                            scope.roles, _employees())
+    elif qtype == "person":
+        answer_set = answer_person(scope.product, set(evidence), scope.roles,
+                                   _employees(), aggregate=wants_argmax(body.question))
+    elif qtype == "url":
+        answer_set = answer_url(scope.product, set(evidence),
+                                external_only=bool(re.search(r"competitor", body.question, re.I)))
+    elif qtype == "company":
+        agg = "max" if re.search(r"\b(maximum|most|highest)\b", body.question, re.I) else None
+        answer_set = answer_company(scope.product, set(evidence), _customers(), aggregate=agg)
+
+    if answer_set is not None:
+        steps.append({"stage": "project",
+                      "detail": f"typed projection for '{qtype}' over {len(evidence)} artifacts",
+                      "result": {"answers": len(answer_set)}})
+
     answer_text = None
     if qtype == "content" and body.answer and content_mod.available():
         try:
@@ -158,9 +174,22 @@ def ask(body: Ask):
                           "detail": f"local generation unavailable: {e}",
                           "result": {}})
 
+    # A projection that comes back empty is an honest "not in the data" — the
+    # same structural rule the typed-evidence check applies, one stage later.
+    if answer_set is not None and not answer_set:
+        steps.append({"stage": "abstain",
+                      "detail": f"typed projection for '{qtype}' returned nothing",
+                      "result": {}})
+        return {"question": body.question, "abstained": True,
+                "reason": f"evidence exists for {scope.product} but no {qtype} "
+                          f"satisfies the question",
+                "scope": scope.as_dict(), "steps": steps,
+                "evidence": evidence[:200], "evidence_total": len(evidence),
+                "ms": (time.time() - t0) * 1000}
+
     return {"question": body.question, "abstained": False,
             "scope": scope.as_dict(),
-            "answer": answer_text,
+            "answer": answer_set if answer_set is not None else answer_text,
             "evidence": evidence[:200],
             "evidence_total": len(evidence),
             "steps": steps,

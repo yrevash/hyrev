@@ -1,0 +1,11 @@
+{
+  "hydradb_ms": 597.4,
+  "lexical_pct": 18.9,
+  "llm_calls": 0,
+  "oracle_is_a_ceiling": true,
+  "oracle_note": "stage 3 is given the gold answer; it measures the ceiling, not the system",
+  "oracle_pct": 100.0,
+  "slots": 8884,
+  "structural_over_lexical": 4.1,
+  "structural_pct": 76.8
+}

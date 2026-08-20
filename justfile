@@ -56,10 +56,30 @@ ingest:
     {{PY}} -m hyrev.ingest.load
 
 # Retrieval evaluation on the frozen dev subset, plus the BM25 baseline.
+# Create the venv and install dependencies (a clean checkout has no interpreter)
+setup:
+    uv venv --python 3.12 hv && uv pip install --python hv/bin/python -r requirements.txt
+
+# Every number in README.md — retrieval, answers, end-to-end and abstention
 eval:
     {{PY}} -m hyrev.eval.questions
     {{PY}} -m hyrev.eval.bm25
     {{PY}} -m hyrev.eval.run
+    {{PY}} -m hyrev.eval.answers
+    {{PY}} -m hyrev.eval.end_to_end
+    {{PY}} -m hyrev.eval.abstention
+
+# SUPERSEDES edges between releases — missing from the documented ingest sequence
+versions:
+    {{PY}} -m hyrev.resolve.versions
+
+# End-to-end routed by classify(), not HERB's gold type field
+eval-deployable:
+    HYREV_CLASSIFY=1 {{PY}} -m hyrev.eval.end_to_end
+
+# ER ablation (stage 3 is an ORACLE — a ceiling, not a shipped capability)
+ablation:
+    {{PY}} -m hyrev.resolve.ablation
 
 bm25:
     {{PY}} -m hyrev.eval.bm25

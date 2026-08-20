@@ -48,12 +48,12 @@ A graph-native QA system over HERB, with three things most entries will not have
    ablation: name matching alone 18.9%, adding one graph edge (MEMBER_OF) 76.8%, exact
    structural resolution 100%. Zero labelling cost, zero LLM calls.
 
-3. Ontology alignment, the half of the brief most teams skip — 1,885 fields across
+3. Ontology alignment, the half of the brief most teams skip — 164 core fields across
    EnterpriseRAG-Bench's nine real sources, emitted as standard SSSOM with per-mapping
    provenance and justification.
 
 Results: retrieval recall 1.000 against BM25's 0.550 on a frozen 200-question dev
-subset; end-to-end answer F1 0.352 with zero LLM calls; traversal p50 ~400 ms.
+subset; end-to-end answer F1 0.352 with zero LLM calls; traversal p50 709 ms.
 
 ---
 
@@ -73,7 +73,7 @@ the returned paths.
 - Identity: AUTHORED / MENTIONED_IN / PARTICIPATED_IN edges instead of name similarity.
 
 We read the engine source to design against it and fed the findings back. Measured on an
-M3: the full graph (38,600 artifacts, 134,900 edges) loads in 18.4 s; 683x683 many-to-many
+M3: the full graph (38,600 artifacts, 134,650 edges) loads in 18.4 s; 683x683 many-to-many
 traversal at depth 3 runs in 1.6 s; there is no `sourceValues` cardinality cap (12,000
 values parse and execute in 623 ms). We also documented engine behaviours that silently
 break naive applications — HTTP results page at 1024 rows, a label on a node pattern
@@ -85,7 +85,7 @@ label, and `CLOUD_PROVIDER=local` permanently breaks writes once graph-indexer r
 **Tech stack**
 
 HydraDB (graph database, AGPL-3.0, used as a service over HTTP/Bolt), Python 3.12,
-neo4j driver 6.2.0, FastAPI + uvicorn, rank-bm25 (baseline only), MinIO (object store
+HydraDB over its HTTP query API (urllib, no driver), FastAPI + uvicorn, rank-bm25 (baseline only), MinIO (object store
 backing HydraDB), Docker. No ORM, no vector database, no embeddings, no LLM in the
 pipeline.
 
